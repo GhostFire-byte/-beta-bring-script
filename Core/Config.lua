@@ -1,0 +1,56 @@
+--[[
+    Core/Config.lua — all settings and shared state
+    Returns { Config = ..., State = ... }
+    Loaded first by gui.lua.
+]]
+local ctx = ...
+
+local Config = {
+    Target = "Nearest",                 -- "Nearest" or an exact player name
+    Power = 1.0,                        -- multiplies all spike speeds
+
+    -- Part 1: directional fling
+    SpikeSpeed = 100000,                -- horizontal velocity spike
+    SpinSpeed = 100000,                 -- angular velocity spike
+    ContactOffset = 1.0,                -- studs behind the target where I stand (keep 0..2)
+    Duration = 0.35,                    -- seconds to keep pushing
+
+    -- Part 2: bring
+    TeleportDelay = 0.02,               -- small wait after teleporting to the target
+
+    -- Part 3: downwards slam
+    SlamAfterBring = true,              -- BRING does the slam after the fling
+    SlamWaitAirborne = 0.5,             -- max seconds to wait for the target to be mid-air
+    SlamDelay = 0.05,                   -- extra wait after the target is airborne
+    DownSpeed = 30000,                  -- velocity spike straight down (try 5000..100000)
+    DownSpinSpeed = 30000,              -- angular velocity spike while slamming
+    DownOffset = 1.0,                   -- studs ABOVE the target where I stand (keep 0..2)
+    DownDuration = 0.25,                -- seconds to keep slamming
+
+    -- Part 4: wall
+    WallWidth = 12,                     -- studs left-right (my root part size)
+    WallHeight = 16,                    -- studs up-down
+    WallDepth = 2,                      -- studs toward the target
+    WallOffset = 1.0,                   -- studs behind the saved point (half of WallDepth = face on the saved point)
+    WallFollowY = true,                 -- follow the target's Y (false = keep the saved point's Y)
+    WallSlowSpeed = 25,                 -- target speed under this = "slowed down"
+    WallSlowTime = 0.4,                 -- seconds the target must stay slow before the wall ends
+    WallMaxTime = 6.0,                  -- safety limit in seconds
+
+    -- Compatibility check (Core/Compat.lua)
+    CompatWait = 3,                     -- seconds to wait for another player to test collisions
+
+    -- Keys
+    FireKey = Enum.KeyCode.F,           -- full AUTO process
+    SlamKey = Enum.KeyCode.G,           -- slam only
+}
+
+local State = {
+    active = false,     -- a fling, slam, or wall loop is running
+    busy = false,       -- the whole sequence is running
+    wallOn = false,     -- the wall is active
+    target = nil,       -- current/last target
+    origin = nil,       -- last marked position (where to bring the target)
+}
+
+return { Config = Config, State = State }

@@ -1,0 +1,10 @@
+# Freebuff Desktop project folder (chats, project id). Do not commit.
+/.freebuff/
+
+# Empty placeholder folders (nothing in them yet).
+# Git does not track empty folders, but they are listed here so they
+# stay out of the repo if files are added later.
+/Stop/
+
+# Reference material only (has its own git repo).
+/examples/
