@@ -1,11 +1,18 @@
-# FLING AIM — Beta Bring Script (Roblox, client side only)
+# FLING AIM — Beta Bring Script (Roblox)
 
-A client-side Lua script for Roblox. It brings a chosen player to your saved
-position, slams them down so the floor cuts their momentum, then holds you as a
-wall so they cannot pass the saved point.
+A Lua script for Roblox that runs on your client. It brings a chosen player to
+your saved position, slams them down so the floor cuts their momentum, then
+holds you as a wall so they cannot pass the saved point.
 
 > **Warning:** this is not 100% accurate. Use it on a big floor, preferably with
 > walls. It needs player-to-player collisions to be ON.
+
+> **Anti-cheat warning:** many games have anti-cheat systems, and this script
+> can be flagged by them. The script teleports your character, sets very high
+> velocities, resizes your root part and changes your WalkSpeed. Anti-cheat
+> scripts can detect these and may kick, reset your character, or ban your
+> account. Use it only where you are allowed to (for example your own place),
+> or accept the risk. You are responsible for your own account.
 
 ## Copy-paste loadstring
 
@@ -98,9 +105,11 @@ Core/Pipeline.lua           BringAndSlam + Auto
 
 ## Notes and limits
 
-- Completely client side. It does not set the target's velocity directly; that
-  does not stick because the target's own client owns its physics. The fling
-  works by momentum transfer: my body hits the target, and the target's client
-  gives the target my velocity.
+- Runs fully on your client. It does not set the target's velocity directly;
+  that does not stick because the target's own client owns its physics. The
+  fling works by momentum transfer: my body hits the target, and the target's
+  client gives the target my velocity.
+- Anti-cheat systems can flag the script. The console also prints an
+  anti-cheat warning when the script loads.
 - The wall needs the root part resize to reach other players' clients.
 - Everything was checked for Lua syntax only. Test the behaviour in game.

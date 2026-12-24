@@ -109,7 +109,7 @@ local H = ctx.Shared
 local API = ctx.API
 
 -- ═══════════════════════════════════════════════════════════════
--- GUI (client side only)
+-- GUI
 -- ═══════════════════════════════════════════════════════════════
 local WARN_TEXT = "Warning: not 100% accurate. Use it on a big floor, preferably with walls."
 
@@ -332,7 +332,7 @@ tooltipText.Parent = tooltip
 bringBtn.MouseEnter:Connect(function() tooltip.Visible = true end)
 bringBtn.MouseLeave:Connect(function() tooltip.Visible = false end)
 
-addLabel("Hover BRING for a warning. Client side only.", 248, 20, Color3.fromRGB(110, 120, 135))
+addLabel("Hover BRING for a warning.", 248, 20, Color3.fromRGB(110, 120, 135))
 
 guiConnections.playerRemoving = Players.PlayerRemoving:Connect(function(p)
     if p == selected then
@@ -477,4 +477,5 @@ end
 
 _G.FlingAIM_Cleanup = cleanup
 
+warn("[FlingAIM] Anti-cheat note: this script may be flagged, kicked, or banned in games with anti-cheat. Use it at your own risk.")
 print("[FlingAIM] Ready. BRING = steps 1-5, AUTO = steps 1-6 (with wall). Keys: F = AUTO, G = slam only.")
