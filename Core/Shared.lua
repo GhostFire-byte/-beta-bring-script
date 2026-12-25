@@ -32,7 +32,7 @@ end
 
 function H.safeUnit(v)
     local m = v.Magnitude
-    if m < 1e-3 then return nil end
+    if m ~= m or m == math.huge or m < 1e-3 then return nil end
     return v / m
 end
 
@@ -88,6 +88,30 @@ function H.isAirborne(hum, hrp)
     if okState and (st == Enum.HumanoidStateType.Freefall or st == Enum.HumanoidStateType.Jumping) then
         return true
     end
+    -- Fallback for remote players: cast a short ray down from the target.
+    -- No floor hit = in the air. This works even when the remote humanoid
+    -- state does not update on this client.
+    if hrp then
+        local ok, hit = pcall(function()
+            local params = RaycastParams.new()
+            local okType = pcall(function()
+                params.FilterType = Enum.RaycastFilterType.Exclude
+            end)
+            if not okType then
+                pcall(function()
+                    params.FilterType = Enum.RaycastFilterType.Blacklist
+                end)
+            end
+            local exclude = {}
+            local myChar = LocalPlayer.Character
+            if myChar then table.insert(exclude, myChar) end
+            if hum.Parent then table.insert(exclude, hum.Parent) end
+            params.FilterDescendantsInstances = exclude
+            pcall(function() params.IgnoreWater = true end)
+            return workspace:Raycast(hrp.Position, Vector3.new(0, -1, 0) * 5, params)
+        end)
+        if ok and not hit then return true end
+    end
     return false
 end
 
@@ -117,6 +141,7 @@ function H.findTarget()
         if p and p ~= LocalPlayer then
             return p
         end
+        warn("[FlingAIM] target '" .. tostring(cfg.Target) .. "' is not in this server. Using the nearest player.")
     end
     return H.findNearestTarget()
 end
@@ -140,12 +165,25 @@ function H.isCurrent(gen)
     return ctx.State.stopGen == gen
 end
 
+-- Guard for whole sequences: a direct API call must not start while a
+-- sequence (Core/Pipeline.lua) is busy. The sequence passes its own
+-- run ID (state.busyGen), so its own steps are allowed.
+-- Returns nil when allowed, or an error text when refused.
+function H.guardBusy(gen)
+    local st = ctx.State
+    if st.busy and gen ~= st.busyGen then
+        return "already busy (press STOP first)"
+    end
+    return nil
+end
+
 -- Stop everything now: running loops, steps that have not started yet,
 -- and the wall (body size and inputs come back at once)
 function H.stop()
     local st = ctx.State
     st.active = false
     st.busy = false
+    st.busyGen = nil
     st.stopGen = (st.stopGen or 0) + 1
     if st.wallRestoreFn then
         local fn = st.wallRestoreFn
@@ -213,6 +251,8 @@ end
 -- On failure returns: nil, errorText
 function H.checkPair(target)
     if not target or target == LocalPlayer then return nil, "bad target" end
+    local okPlayer, isPlayer = pcall(function() return target:IsA("Player") end)
+    if not okPlayer or not isPlayer then return nil, "target is not a player" end
 
     local tHRP = getHRP(target.Character)
     local tHum = getHum(target.Character)

@@ -40,6 +40,7 @@ local function lockMyInput(hum)
         JumpPower = nil,
         JumpHeight = nil,
         UseJumpPower = nil,
+        PlatformStand = nil,
     }
     if hum then
         pcall(function()
@@ -47,9 +48,11 @@ local function lockMyInput(hum)
             old.JumpPower = hum.JumpPower
             old.JumpHeight = hum.JumpHeight
             old.UseJumpPower = hum.UseJumpPower
+            old.PlatformStand = hum.PlatformStand
             hum.WalkSpeed = 0
             hum.JumpPower = 0
             hum.JumpHeight = 0
+            hum.PlatformStand = true
         end)
     end
     pcall(function()
@@ -64,27 +67,31 @@ local function lockMyInput(hum)
     return old
 end
 
-local function unlockMyInput(hum, old)
+local function unlockMyInput(hum, old, restoreValues)
     pcall(function()
         ContextActionService:UnbindAction(WALL_ACTION)
     end)
-    if hum and old then
+    if hum and old and restoreValues then
         pcall(function()
             if old.WalkSpeed ~= nil then hum.WalkSpeed = old.WalkSpeed end
             if old.JumpPower ~= nil then hum.JumpPower = old.JumpPower end
             if old.JumpHeight ~= nil then hum.JumpHeight = old.JumpHeight end
             if old.UseJumpPower ~= nil then hum.UseJumpPower = old.UseJumpPower end
+            if old.PlatformStand ~= nil then hum.PlatformStand = old.PlatformStand end
         end)
     end
 end
 
 local function Wall(target, gen)
     if state.active then return false, "already active" end
+    local busyErr = H.guardBusy(gen)
+    if busyErr then return false, busyErr end
 
     local myHRP, myHum, tHRP, tHum = H.checkPair(target)
     if not myHRP then return false, myHum end
 
     gen = gen or H.beginRun()
+    if not H.isCurrent(gen) then return false, "stopped" end
 
     local origin = state.origin
     if not origin then return false, "no saved point (run bring first)" end
@@ -98,11 +105,15 @@ local function Wall(target, gen)
     local wallXZ = H.flat(origin) + dir * Config.WallOffset
 
     -- Remember my normal values so I get my body back when the wall ends
+    local myChar = H.LocalPlayer.Character
     local originalSize = myHRP.Size
+    local originalCanCollide = myHRP.CanCollide
     local oldInput = lockMyInput(myHum)
 
-    -- Puts my body size and inputs back. Safe to call more than once.
-    -- H.stop() and cleanup call it at once, even mid-loop.
+    -- Puts my body size, collision and inputs back. Safe to call more
+    -- than once. H.stop() and cleanup call it at once, even mid-loop.
+    -- On a respawn, the saved values belong to the old character, so they
+    -- are not put on the new one.
     local restored = false
     local function restore()
         if restored then return end
@@ -110,24 +121,24 @@ local function Wall(target, gen)
         if state.wallRestoreFn == restore then
             state.wallRestoreFn = nil
         end
-        local rHRP = H.getHRP(H.LocalPlayer.Character)
-        local rHum = H.getHum(H.LocalPlayer.Character)
+        local char = H.LocalPlayer.Character
+        local sameChar = (char ~= nil and char == myChar)
+        local rHRP = H.getHRP(char)
+        local rHum = H.getHum(char)
         if rHRP then
-            pcall(function() rHRP.Size = originalSize end)
+            if sameChar then
+                pcall(function() rHRP.Size = originalSize end)
+                pcall(function() rHRP.CanCollide = originalCanCollide end)
+            end
             H.setVel(rHRP, Vector3.zero, Vector3.zero)
         end
-        unlockMyInput(rHum, oldInput)
-        if rHum then
-            pcall(function()
-                rHum.PlatformStand = false
-                rHum.Sit = false
-            end)
-        end
+        unlockMyInput(rHum, oldInput, sameChar)
     end
     state.wallRestoreFn = restore
 
     pcall(function()
         myHRP.Size = Vector3.new(Config.WallWidth, Config.WallHeight, Config.WallDepth)
+        myHRP.CanCollide = true
     end)
 
     state.active = true
@@ -175,10 +186,13 @@ local function Wall(target, gen)
                 break
             end
 
-            -- Keep the wall size (a game script may reset it)
+            -- Keep the wall size and collision (a game script may reset them)
             local wantSize = Vector3.new(Config.WallWidth, Config.WallHeight, Config.WallDepth)
             if hrp.Size ~= wantSize then
                 pcall(function() hrp.Size = wantSize end)
+            end
+            if not hrp.CanCollide then
+                pcall(function() hrp.CanCollide = true end)
             end
 
             -- 1) Freeze X/Z on the wall line, follow the target's Y

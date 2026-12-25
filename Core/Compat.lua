@@ -19,7 +19,8 @@ local LocalPlayer = Players.LocalPlayer
 
 -- True when two collision groups are allowed to collide.
 -- Uses the current Workspace method first, then the older PhysicsService
--- method. If neither exists, assume yes (only CanCollide can be checked).
+-- method. If neither exists on this client, return false: the script
+-- refuses to load instead of guessing.
 local function groupsCollidable(partA, partB)
     local groupA = partA.CollisionGroup
     local groupB = partB.CollisionGroup
@@ -38,7 +39,7 @@ local function groupsCollidable(partA, partB)
         return res2
     end
 
-    return true
+    return false
 end
 
 local function partsOf(char)
@@ -100,7 +101,7 @@ local function Check()
         return true
     end
 
-    return false, "player collisions are OFF (" .. other.Name .. "'s character cannot collide with mine)"
+    return false, "player collisions are OFF or could not be checked (" .. other.Name .. "'s character cannot collide with mine)"
 end
 
 return { Check = Check }

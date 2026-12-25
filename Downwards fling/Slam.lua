@@ -32,18 +32,24 @@ end)
 
 local function Slam(target, gen)
     if state.active then return false, "already flinging" end
+    local busyErr = H.guardBusy(gen)
+    if busyErr then return false, busyErr end
 
     local myHRP, myHum, tHRP, tHum = H.checkPair(target)
     if not myHRP then return false, myHum end
 
     gen = gen or H.beginRun()
+    if not H.isCurrent(gen) then return false, "stopped" end
 
     state.active = true
     state.target = target
 
-    -- Keep my root part collidable so the target hits my center body.
+    -- Keep my root part collidable so the target hits my center body,
+    -- and turn off my Humanoid controller forces so they do not fight
+    -- my CFrame and velocity. Both come back when the run ends.
     local oldCanCollide = myHRP.CanCollide
     pcall(function() myHRP.CanCollide = true end)
+    pcall(function() myHum.PlatformStand = true end)
 
     local ok, err = pcall(function()
         local flip = 1
@@ -105,10 +111,15 @@ local function Slam(target, gen)
         end
     end)
 
-    -- Give my root part its old CanCollide back (current character)
+    -- Give my root part its old CanCollide back and my Humanoid control
+    -- back (current character, even after STOP)
     local endHRP = H.getHRP(H.LocalPlayer.Character)
     if endHRP then
         pcall(function() endHRP.CanCollide = oldCanCollide end)
+    end
+    local endHum = H.getHum(H.LocalPlayer.Character)
+    if endHum then
+        pcall(function() endHum.PlatformStand = false end)
     end
 
     if H.isCurrent(gen) then

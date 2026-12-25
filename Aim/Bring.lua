@@ -17,6 +17,8 @@ local API = ctx.API
 
 local function Bring(optionalTarget, gen)
     if state.active then return false, "already active" end
+    local busyErr = H.guardBusy(gen)
+    if busyErr then return false, busyErr end
 
     local target = optionalTarget or H.findTarget()
     if not target or target == H.LocalPlayer then return false, "no target" end
@@ -47,6 +49,7 @@ local function Bring(optionalTarget, gen)
     if Config.TeleportDelay and Config.TeleportDelay > 0 then
         task.wait(Config.TeleportDelay)
     end
+    if not H.isCurrent(gen) then return false, "stopped" end
 
     -- 3) Fling the target at my marked position
     if Config.MaxPowerBeta then

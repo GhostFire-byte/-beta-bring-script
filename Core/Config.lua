@@ -52,6 +52,7 @@ local Config = {
 local State = {
     active = false,     -- a fling, slam, or wall loop is running
     busy = false,       -- the whole sequence is running
+    busyGen = nil,      -- run ID that owns busy (nil = nobody)
     wallOn = false,     -- the wall is active
     target = nil,       -- current/last target
     origin = nil,       -- last marked position (where to bring the target)

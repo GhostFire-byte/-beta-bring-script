@@ -150,6 +150,22 @@ Core/Pipeline.lua           BringAndSlam + Auto
   change to the server or to other players. Other players see and hit my
   normal body, not the 12 x 16 x 2 wall box. The script prints this note
   in the console when it loads and when the wall turns on.
+- During the fling, the slam and the wall, the script turns off my Humanoid
+  control (`PlatformStand = true`) and forces my root part's `CanCollide` on,
+  so the target hits my center body. Both are set back when the step ends
+  or when STOP is pressed. While the wall is on, the wall also keeps my
+  root part's `CanCollide` on.
+- On a respawn during the wall, the saved size and inputs belong to the old
+  character, so the script does not put them on the new character.
+- While BRING or AUTO is running, direct calls to
+  `_G.FlingAIM.Bring/Slam/Wall/Fling` are refused with "already busy".
+  Wait for the step to end or press STOP.
+- The compatibility check refuses to load when it cannot read the collision
+  groups (both the Workspace and the PhysicsService methods are missing).
+  It does not guess.
+- If the target dies or leaves during the slam wait, the run stops and
+  reports it as a failure. If the target is gone before the wall starts,
+  AUTO reports that the wall was skipped.
 - If your executor force-stops the script, Lua cannot run any cleanup code.
   Press STOP or run `_G.FlingAIM_Cleanup()` before you end the script.
 - Logic tests with a fake Roblox API (no Roblox needed) checked: load,

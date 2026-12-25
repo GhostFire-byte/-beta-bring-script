@@ -30,7 +30,8 @@ local function doBringAndSlam(target, gen)
         if not H.isCurrent(gen) then return false, "stopped" end
         local tr = H.getHRP(target.Character)
         local th = H.getHum(target.Character)
-        if not (tr and th) or th.Health <= 0 then return true end
+        if not (tr and th) then return false, "target left or lost its character" end
+        if th.Health <= 0 then return false, "target died" end
         if H.isAirborne(th, tr) then break end
         task.wait(0.02)
     end
@@ -58,9 +59,13 @@ local function BringAndSlam(optionalTarget)
 
     local gen = H.beginRun()
     state.busy = true
+    state.busyGen = gen
     local ok, r1, r2 = pcall(doBringAndSlam, target, gen)
     -- Only the newest run may clear busy (STOP or a new run may own it now)
-    if H.isCurrent(gen) then state.busy = false end
+    if H.isCurrent(gen) then
+        state.busy = false
+        state.busyGen = nil
+    end
     if not ok then
         warn("[FlingAIM] bring + slam error:", r1)
         return false, tostring(r1)
@@ -77,8 +82,12 @@ local function doAuto(target, gen)
     -- Wall only if the target is still valid and I have a saved point
     local tr = H.getHRP(target.Character)
     local th = H.getHum(target.Character)
-    if not (tr and th) or th.Health <= 0 then return true end
-    if not state.origin then return true end
+    if not (tr and th) or th.Health <= 0 then
+        return true, nil, "wall skipped: target is gone"
+    end
+    if not state.origin then
+        return true, nil, "wall skipped: no saved point"
+    end
 
     -- Step 6: wall
     return API.Wall(target, gen)
@@ -91,8 +100,12 @@ local function Auto(optionalTarget)
 
     local gen = H.beginRun()
     state.busy = true
+    state.busyGen = gen
     local ok, r1, r2, r3 = pcall(doAuto, target, gen)
-    if H.isCurrent(gen) then state.busy = false end
+    if H.isCurrent(gen) then
+        state.busy = false
+        state.busyGen = nil
+    end
     if not ok then
         warn("[FlingAIM] auto error:", r1)
         return false, tostring(r1)

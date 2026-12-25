@@ -33,11 +33,21 @@ end)
 
 local function Fling(target, aimPoint, direction, gen)
     if state.active then return false, "already flinging" end
+    local busyErr = H.guardBusy(gen)
+    if busyErr then return false, busyErr end
 
     local myHRP, myHum, tHRP, tHum = H.checkPair(target)
     if not myHRP then return false, myHum end
 
+    if aimPoint ~= nil and typeof(aimPoint) ~= "Vector3" then
+        return false, "aimPoint must be a Vector3"
+    end
+    if direction ~= nil and typeof(direction) ~= "Vector3" then
+        return false, "direction must be a Vector3"
+    end
+
     gen = gen or H.beginRun()
+    if not H.isCurrent(gen) then return false, "stopped" end
 
     if aimPoint == nil and direction == nil then
         return false, "no aim given"
@@ -52,9 +62,12 @@ local function Fling(target, aimPoint, direction, gen)
     state.active = true
     state.target = target
 
-    -- Keep my root part collidable so the target hits my center body.
+    -- Keep my root part collidable so the target hits my center body,
+    -- and turn off my Humanoid controller forces so they do not fight
+    -- my CFrame and velocity. Both come back when the run ends.
     local oldCanCollide = myHRP.CanCollide
     pcall(function() myHRP.CanCollide = true end)
+    pcall(function() myHum.PlatformStand = true end)
 
     local aimPos = aimPoint
     local lastDir = fixedDir
@@ -135,10 +148,15 @@ local function Fling(target, aimPoint, direction, gen)
         end
     end)
 
-    -- Give my root part its old CanCollide back (current character)
+    -- Give my root part its old CanCollide back and my Humanoid control
+    -- back (current character, even after STOP)
     local endHRP = H.getHRP(H.LocalPlayer.Character)
     if endHRP then
         pcall(function() endHRP.CanCollide = oldCanCollide end)
+    end
+    local endHum = H.getHum(H.LocalPlayer.Character)
+    if endHum then
+        pcall(function() endHum.PlatformStand = false end)
     end
 
     if H.isCurrent(gen) then

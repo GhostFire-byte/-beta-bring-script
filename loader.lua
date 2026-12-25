@@ -51,9 +51,13 @@ if not fn then
     return
 end
 
-local okRun, runErr = pcall(fn, BASE_URL)
+local okRun, runResult = pcall(fn, BASE_URL)
 if not okRun then
-    warn("[FlingAIM] Loader: run error: " .. tostring(runErr))
+    warn("[FlingAIM] Loader: run error: " .. tostring(runResult))
+    return
+end
+if runResult == false then
+    print("[FlingAIM] Loader: not started (see the message above).")
     return
 end
 

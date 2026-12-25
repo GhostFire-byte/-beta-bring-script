@@ -25,7 +25,7 @@
 local BASE = ...
 if type(BASE) ~= "string" or BASE == "" then
     warn("[FlingAIM] gui.lua needs the base URL. Run loader.lua instead.")
-    return
+    return false
 end
 
 -- Re-execute guard: if an older copy is still loaded, clean it up first
@@ -71,7 +71,7 @@ end
 local okCfg, cfgMod = pcall(function() return assert(loadModule("Core/Config.lua")) end)
 if not okCfg then
     warn("[FlingAIM] could not load Core/Config.lua: " .. tostring(cfgMod))
-    return
+    return false
 end
 ctx.Config = cfgMod.Config
 ctx.State = cfgMod.State
@@ -83,7 +83,7 @@ local state = ctx.State
 local okCompat, compatMod = pcall(function() return assert(loadModule("Core/Compat.lua")) end)
 if not okCompat then
     warn("[FlingAIM] could not load Core/Compat.lua: " .. tostring(compatMod))
-    return
+    return false
 end
 
 print("[FlingAIM] Checking compatibility (player collisions)...")
@@ -91,7 +91,7 @@ local compatOk, compatReason = compatMod.Check()
 if not compatOk then
     warn("[FlingAIM] REFUSED TO LOAD: " .. tostring(compatReason))
     warn("[FlingAIM] This script needs player-to-player collisions ON. Nothing was started.")
-    return
+    return false
 end
 print("[FlingAIM] Compatibility OK: player collisions are ON.")
 
@@ -106,7 +106,7 @@ local okMods, modErr = pcall(function()
 end)
 if not okMods then
     warn("[FlingAIM] module load failed: " .. tostring(modErr))
-    return
+    return false
 end
 
 local H = ctx.Shared
@@ -427,6 +427,7 @@ local function showDialog(text, buttons)
 end
 
 guiConnections.playerRemoving = Players.PlayerRemoving:Connect(function(p)
+    if state.target == p then state.target = nil end
     if p == selected then
         selected = nil
         dropdownBtn.Text = "Player: None  (click to select)"
@@ -606,6 +607,8 @@ _G.FlingGUI_Cleanup = function()
     if gui and gui.Parent then
         pcall(function() gui:Destroy() end)
     end
+    _G.FlingGUI = nil
+    _G.FlingGUI_Cleanup = nil
     print("[FlingGUI] Closed.")
 end
 
@@ -616,6 +619,8 @@ local function cleanup()
     end
     connections = {}
     if _G.FlingGUI_Cleanup then pcall(_G.FlingGUI_Cleanup) end
+    _G.FlingAIM = nil
+    _G.FlingAIM_Cleanup = nil
     print("[FlingAIM] Stopped and cleaned up. Body size and inputs restored.")
 end
 
@@ -624,3 +629,4 @@ _G.FlingAIM_Cleanup = cleanup
 warn("[FlingAIM] Anti-cheat note: this script may be flagged, kicked, or banned in games with anti-cheat. Use it at your own risk.")
 print("[FlingAIM] Ready. BRING = steps 1-5, AUTO = steps 1-6 (with wall). No hotkeys: use the GUI buttons.")
 print("[FlingAIM] Wall note: the wall hitbox only shows on my screen. Other players still see my normal body.")
+return true
