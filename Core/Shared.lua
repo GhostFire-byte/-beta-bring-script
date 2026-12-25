@@ -71,12 +71,19 @@ function H.contactAbove(myHRP, tr)
 end
 
 function H.setVel(part, lin, ang)
-    pcall(function()
+    local ok, err = pcall(function()
         part.AssemblyLinearVelocity = lin
         part.AssemblyAngularVelocity = ang
+    end)
+    if ok then return end
+    -- Older clients use the legacy names
+    local okOld, errOld = pcall(function()
         part.Velocity = lin
         part.RotVelocity = ang
     end)
+    if not okOld then
+        warn("[FlingAIM] could not set velocity:", tostring(err), tostring(errOld))
+    end
 end
 
 -- True when a humanoid is not standing on a floor
@@ -124,7 +131,7 @@ function H.findNearestTarget()
             local hrp = getHRP(p.Character)
             local hum = getHum(p.Character)
             if hrp and hum and hum.Health > 0 then
-                local d = (H.flat(hrp.Position) - H.flat(myHRP.Position)).Magnitude
+                local d = (hrp.Position - myHRP.Position).Magnitude
                 if d < bestDist then
                     best, bestDist = p, d
                 end
@@ -136,12 +143,16 @@ end
 
 function H.findTarget()
     local cfg = ctx.Config
-    if cfg.Target ~= "Nearest" then
-        local p = Players:FindFirstChild(cfg.Target)
-        if p and p ~= LocalPlayer then
-            return p
+    local wanted = tostring(cfg.Target)
+    if wanted ~= "Nearest" then
+        -- Exact name, but the case does not matter
+        local wantLower = wanted:lower()
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= LocalPlayer and p.Name:lower() == wantLower then
+                return p
+            end
         end
-        warn("[FlingAIM] target '" .. tostring(cfg.Target) .. "' is not in this server. Using the nearest player.")
+        warn("[FlingAIM] target '" .. wanted .. "' is not in this server. Using the nearest player.")
     end
     return H.findNearestTarget()
 end
@@ -178,7 +189,7 @@ function H.guardBusy(gen)
 end
 
 -- Stop everything now: running loops, steps that have not started yet,
--- and the wall (body size and inputs come back at once)
+-- and the wall (inputs and collision come back at once)
 function H.stop()
     local st = ctx.State
     st.active = false

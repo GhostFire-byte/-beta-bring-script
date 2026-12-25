@@ -9,7 +9,7 @@ holds you as a wall so they cannot pass the saved point.
 
 > **Anti-cheat warning:** many games have anti-cheat systems, and this script
 > can be flagged by them. The script teleports your character, sets very high
-> velocities, resizes your root part and changes your WalkSpeed. Anti-cheat
+> velocities and changes your WalkSpeed. Anti-cheat
 > scripts can detect these and may kick, reset your character, or ban your
 > account. Use it only where you are allowed to (for example your own place),
 > or accept the risk. You are responsible for your own account.
@@ -81,10 +81,10 @@ run starts:
 4. **Wait for mid-air** — up to `SlamWaitAirborne` seconds.
 5. **Slam straight down** — the floor hit cuts the target's momentum.
 6. **Wall** — my X/Z lock slightly behind the saved point, my Y follows the
-   target, my root part becomes a 12 x 16 x 2 box, and my movement inputs are
-   ignored. The wall box only shows on my screen: other players still see
-   and hit my normal body. The wall turns off when the target slows down,
-   dies, leaves, when `WallMaxTime` ends, or when STOP is pressed.
+   target, and my movement inputs are ignored. My normal body is the wall:
+   the script does not resize my root part. My root part `CanCollide` is
+   forced on while the wall is on. The wall turns off when the target slows
+   down, dies, leaves, when `WallMaxTime` ends, or when STOP is pressed.
 
 ## Settings
 
@@ -92,15 +92,14 @@ All settings are in `Core/Config.lua`.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `Target` | `"Nearest"` | `"Nearest"` or an exact player name |
+| `Target` | `"Nearest"` | `"Nearest"` or an exact player name (case does not matter) |
 | `Power` | `1.0` | Multiplies all spike speeds |
 | `SpikeSpeed` | `100000` | Horizontal fling spike |
 | `ContactOverlap` | `0.1` | Studs my root part overlaps the target's root part so the hit starts in contact |
 | `Duration` | `0.35` | Seconds to keep pushing |
 | `DownSpeed` | `30000` | Downward slam spike (try 5000..100000) |
 | `DownDuration` | `0.25` | Seconds to keep slamming |
-| `WallWidth` / `WallHeight` / `WallDepth` | `12` / `16` / `2` | Wall box size |
-| `WallOffset` | `1.0` | Studs behind the saved point; half of `WallDepth` puts the wall face on the saved point |
+| `WallOffset` | `0.5` | Studs behind the saved point; 0.5 puts my body's front on the saved point |
 | `WallFollowY` | `true` | Follow the target's Y |
 | `WallSlowSpeed` / `WallSlowTime` | `25` / `0.4` | When the target counts as slowed down |
 | `WallMaxTime` | `6.0` | Wall safety time limit (seconds) |
@@ -114,9 +113,7 @@ All settings are in `Core/Config.lua`.
 Tuning tips:
 - Target passes through the floor: lower `DownSpeed`.
 - Slam too weak: raise `DownSpeed`.
-- Target slips around the wall: raise `WallWidth`.
 - Target flies sideways during a fling: keep `ContactOverlap` small (0.05 to 0.2).
-- Wall hits ceilings: lower `WallHeight`.
 
 ## Project structure
 
@@ -146,17 +143,22 @@ Core/Pipeline.lua           BringAndSlam + Auto
   warning and asks you. It cannot know the whole map.
 - MAX power (Beta) only raises the fling speed. If the target still hits a
   wall, the game's physics did not let it pass.
-- The wall hitbox is only on my screen. A client cannot send a part size
-  change to the server or to other players. Other players see and hit my
-  normal body, not the 12 x 16 x 2 wall box. The script prints this note
-  in the console when it loads and when the wall turns on.
+- The wall uses my normal body. The script does not resize my root part,
+  so there is no wall box that only exists on my screen. (A client cannot
+  send a part size change to the server or to other players anyway.)
 - During the fling, the slam and the wall, the script turns off my Humanoid
   control (`PlatformStand = true`) and forces my root part's `CanCollide` on,
   so the target hits my center body. Both are set back when the step ends
   or when STOP is pressed. While the wall is on, the wall also keeps my
   root part's `CanCollide` on.
-- On a respawn during the wall, the saved size and inputs belong to the old
+- Ending the wall puts my old WalkSpeed, jump values and PlatformStand back
+  only if the script still holds them (0 / true). If a game script changed
+  them during the wall, the game value stays.
+- On a respawn during the wall, the saved inputs belong to the old
   character, so the script does not put them on the new character.
+- Errors in the teleport, CFrame sets, velocity sets, root collision and
+  input lock/restore now print a warning in the console instead of passing
+  silently.
 - While BRING or AUTO is running, direct calls to
   `_G.FlingAIM.Bring/Slam/Wall/Fling` are refused with "already busy".
   Wait for the step to end or press STOP.
@@ -170,9 +172,9 @@ Core/Pipeline.lua           BringAndSlam + Auto
   Press STOP or run `_G.FlingAIM_Cleanup()` before you end the script.
 - Logic tests with a fake Roblox API (no Roblox needed) checked: load,
   compatibility gate, BRING and AUTO steps, STOP between steps, STOP in
-  the wall (body and inputs come back), quick restart after STOP, the
+  the wall (inputs and collision come back), quick restart after STOP, the
   far-target and no-space dialogs, MAX power (Beta) speed, cleanup and
   the re-execute guard. These tests do not prove the in-game result.
-- Not testable without Roblox: real momentum transfer, the wall resize
-  on other players' screens, real input lock, and MAX power passing
-  through solid objects. Test these in your own place.
+- Not testable without Roblox: real momentum transfer, the wall body
+  blocking the target on other players' screens, real input lock, and
+  MAX power passing through solid objects. Test these in your own place.

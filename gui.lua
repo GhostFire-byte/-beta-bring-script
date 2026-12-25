@@ -36,6 +36,7 @@ if _G.FlingAIM_Cleanup or _G.FlingGUI_Cleanup then
 end
 
 local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
 local LocalPlayer = Players.LocalPlayer
 
 local ctx = {
@@ -133,11 +134,37 @@ panel.Position = UDim2.new(0, 20, 0, 20)
 panel.BackgroundColor3 = Color3.fromRGB(18, 20, 28)
 panel.BorderSizePixel = 0
 panel.Active = true
-panel.Draggable = true
 panel.Parent = gui
 local panelCorner = Instance.new("UICorner")
 panelCorner.CornerRadius = UDim.new(0, 8)
 panelCorner.Parent = panel
+
+-- Drag the panel with the mouse or a touch (panel.Draggable is deprecated)
+local dragging = false
+local dragStart = nil
+local dragStartPos = nil
+table.insert(guiConnections, panel.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        dragStartPos = panel.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
+        end)
+    end
+end))
+table.insert(guiConnections, UserInputService.InputChanged:Connect(function(input)
+    if not dragging then return end
+    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+        local delta = input.Position - dragStart
+        panel.Position = UDim2.new(
+            dragStartPos.X.Scale, dragStartPos.X.Offset + delta.X,
+            dragStartPos.Y.Scale, dragStartPos.Y.Offset + delta.Y
+        )
+    end
+end))
 
 local function addLabel(text, y, height, color, bold)
     local lbl = Instance.new("TextLabel")
@@ -596,7 +623,7 @@ _G.FlingAIM = {
     Wall = API.Wall,
     Auto = API.Auto,
     Stop = stopAll,
-    IsActive = function() return state.active end,
+    IsActive = function() return H.isWorking() end,
 }
 
 _G.FlingGUI_Cleanup = function()
@@ -613,7 +640,7 @@ _G.FlingGUI_Cleanup = function()
 end
 
 local function cleanup()
-    H.stop() -- stops loops, puts wall body size and inputs back
+    H.stop() -- stops loops, puts wall inputs and collision back
     for _, c in pairs(connections) do
         pcall(function() c:Disconnect() end)
     end
@@ -621,12 +648,12 @@ local function cleanup()
     if _G.FlingGUI_Cleanup then pcall(_G.FlingGUI_Cleanup) end
     _G.FlingAIM = nil
     _G.FlingAIM_Cleanup = nil
-    print("[FlingAIM] Stopped and cleaned up. Body size and inputs restored.")
+    print("[FlingAIM] Stopped and cleaned up. Inputs and collision restored.")
 end
 
 _G.FlingAIM_Cleanup = cleanup
 
 warn("[FlingAIM] Anti-cheat note: this script may be flagged, kicked, or banned in games with anti-cheat. Use it at your own risk.")
 print("[FlingAIM] Ready. BRING = steps 1-5, AUTO = steps 1-6 (with wall). No hotkeys: use the GUI buttons.")
-print("[FlingAIM] Wall note: the wall hitbox only shows on my screen. Other players still see my normal body.")
+print("[FlingAIM] Wall note: the wall is my normal body. The script does not resize me.")
 return true

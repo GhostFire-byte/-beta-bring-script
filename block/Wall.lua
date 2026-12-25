@@ -6,7 +6,8 @@
       - My X/Z are locked at my saved point + WallOffset (behind it,
         away from the target), so the wall face sits on the saved point.
       - My Y follows the target's Y (WallFollowY).
-      - My root part becomes a box: WallWidth x WallHeight x WallDepth.
+      - My body is the wall: no size change. My root part CanCollide is
+        forced on while the wall is on.
       - My movement and jump inputs are ignored (keyboard and mouse).
         The script itself still moves me as the wall.
     The wall turns off when the target slows down, dies, leaves,
@@ -39,23 +40,24 @@ local function lockMyInput(hum)
         WalkSpeed = nil,
         JumpPower = nil,
         JumpHeight = nil,
-        UseJumpPower = nil,
         PlatformStand = nil,
     }
     if hum then
-        pcall(function()
+        local ok, err = pcall(function()
             old.WalkSpeed = hum.WalkSpeed
             old.JumpPower = hum.JumpPower
             old.JumpHeight = hum.JumpHeight
-            old.UseJumpPower = hum.UseJumpPower
             old.PlatformStand = hum.PlatformStand
             hum.WalkSpeed = 0
             hum.JumpPower = 0
             hum.JumpHeight = 0
             hum.PlatformStand = true
         end)
+        if not ok then
+            warn("[FlingAIM] could not lock my inputs:", err)
+        end
     end
-    pcall(function()
+    local okBind, errBind = pcall(function()
         ContextActionService:BindActionAtPriority(
             WALL_ACTION,
             sinkInput,
@@ -64,21 +66,31 @@ local function lockMyInput(hum)
             table.unpack(INPUT_ACTIONS)
         )
     end)
+    if not okBind then
+        warn("[FlingAIM] could not block movement keys:", errBind)
+    end
     return old
 end
 
 local function unlockMyInput(hum, old, restoreValues)
-    pcall(function()
+    local okUn, errUn = pcall(function()
         ContextActionService:UnbindAction(WALL_ACTION)
     end)
+    if not okUn then
+        warn("[FlingAIM] could not unbind wall input:", errUn)
+    end
     if hum and old and restoreValues then
-        pcall(function()
-            if old.WalkSpeed ~= nil then hum.WalkSpeed = old.WalkSpeed end
-            if old.JumpPower ~= nil then hum.JumpPower = old.JumpPower end
-            if old.JumpHeight ~= nil then hum.JumpHeight = old.JumpHeight end
-            if old.UseJumpPower ~= nil then hum.UseJumpPower = old.UseJumpPower end
-            if old.PlatformStand ~= nil then hum.PlatformStand = old.PlatformStand end
+        local ok, err = pcall(function()
+            -- Put a value back only if the script still holds it (0 / true).
+            -- If a game script changed it during the wall, keep the game value.
+            if old.WalkSpeed ~= nil and hum.WalkSpeed == 0 then hum.WalkSpeed = old.WalkSpeed end
+            if old.JumpPower ~= nil and hum.JumpPower == 0 then hum.JumpPower = old.JumpPower end
+            if old.JumpHeight ~= nil and hum.JumpHeight == 0 then hum.JumpHeight = old.JumpHeight end
+            if old.PlatformStand ~= nil and hum.PlatformStand == true then hum.PlatformStand = old.PlatformStand end
         end)
+        if not ok then
+            warn("[FlingAIM] could not restore my inputs:", err)
+        end
     end
 end
 
@@ -104,14 +116,13 @@ local function Wall(target, gen)
     -- Wall center: slightly behind my saved point (away from the target)
     local wallXZ = H.flat(origin) + dir * Config.WallOffset
 
-    -- Remember my normal values so I get my body back when the wall ends
+    -- Remember my normal values so I get my collision and inputs back
     local myChar = H.LocalPlayer.Character
-    local originalSize = myHRP.Size
     local originalCanCollide = myHRP.CanCollide
     local oldInput = lockMyInput(myHum)
 
-    -- Puts my body size, collision and inputs back. Safe to call more
-    -- than once. H.stop() and cleanup call it at once, even mid-loop.
+    -- Puts my collision and inputs back. Safe to call more than once.
+    -- H.stop() and cleanup call it at once, even mid-loop.
     -- On a respawn, the saved values belong to the old character, so they
     -- are not put on the new one.
     local restored = false
@@ -127,8 +138,10 @@ local function Wall(target, gen)
         local rHum = H.getHum(char)
         if rHRP then
             if sameChar then
-                pcall(function() rHRP.Size = originalSize end)
-                pcall(function() rHRP.CanCollide = originalCanCollide end)
+                local okRc, rcErr = pcall(function() rHRP.CanCollide = originalCanCollide end)
+                if not okRc then
+                    warn("[FlingAIM] could not restore my root CanCollide:", rcErr)
+                end
             end
             H.setVel(rHRP, Vector3.zero, Vector3.zero)
         end
@@ -136,20 +149,20 @@ local function Wall(target, gen)
     end
     state.wallRestoreFn = restore
 
-    pcall(function()
-        myHRP.Size = Vector3.new(Config.WallWidth, Config.WallHeight, Config.WallDepth)
+    local okCc, ccErr = pcall(function()
         myHRP.CanCollide = true
     end)
+    if not okCc then
+        warn("[FlingAIM] could not set my root CanCollide:", ccErr)
+    end
 
     state.active = true
     state.wallOn = true
     state.target = target
 
     print(string.format(
-        "[FlingAIM] Step 6/6: Wall ON at (%.1f, %.1f, %.1f). Holding X/Z, following %s's Y. Size %g x %g x %g. Inputs locked.",
-        wallXZ.X, wallXZ.Y, wallXZ.Z, target.Name,
-        Config.WallWidth, Config.WallHeight, Config.WallDepth))
-    print("[FlingAIM] Wall note: the wall hitbox only shows on my screen. Other players still see and hit my normal body.")
+        "[FlingAIM] Step 6/6: Wall ON at (%.1f, %.1f, %.1f). Holding X/Z, following %s's Y. Inputs locked. My normal body is the wall.",
+        wallXZ.X, wallXZ.Y, wallXZ.Z, target.Name))
 
     local okCall, reason = pcall(function()
         local deadline = os.clock() + Config.WallMaxTime
@@ -186,13 +199,12 @@ local function Wall(target, gen)
                 break
             end
 
-            -- Keep the wall size and collision (a game script may reset them)
-            local wantSize = Vector3.new(Config.WallWidth, Config.WallHeight, Config.WallDepth)
-            if hrp.Size ~= wantSize then
-                pcall(function() hrp.Size = wantSize end)
-            end
+            -- Keep root collision on (a game script may turn it off)
             if not hrp.CanCollide then
-                pcall(function() hrp.CanCollide = true end)
+                local okCc2, ccErr2 = pcall(function() hrp.CanCollide = true end)
+                if not okCc2 then
+                    warn("[FlingAIM] could not set my root CanCollide:", ccErr2)
+                end
             end
 
             -- 1) Freeze X/Z on the wall line, follow the target's Y
@@ -204,9 +216,12 @@ local function Wall(target, gen)
             if (look - wallXZ).Magnitude < 1e-3 then
                 look = wallXZ - dir
             end
-            pcall(function()
+            local okCf, cfErr = pcall(function()
                 hrp.CFrame = CFrame.lookAt(wallPos, Vector3.new(look.X, wallPos.Y, look.Z))
             end)
+            if not okCf then
+                warn("[FlingAIM] wall CFrame failed:", cfErr)
+            end
 
             -- 3) Zero my own velocity so physics does not move me
             H.setVel(hrp, Vector3.zero, Vector3.zero)
@@ -239,7 +254,7 @@ local function Wall(target, gen)
         warn("[FlingAIM] wall error:", reason)
         return false, tostring(reason), "error"
     end
-    print("[FlingAIM] Wall OFF: " .. tostring(reason) .. ". Size and inputs restored.")
+    print("[FlingAIM] Wall OFF: " .. tostring(reason) .. ". Inputs and collision restored.")
     if not H.isCurrent(gen) then
         return false, "stopped", "stopped"
     end

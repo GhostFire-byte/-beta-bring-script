@@ -6,7 +6,7 @@
 local ctx = ...
 
 local Config = {
-    Target = "Nearest",                 -- "Nearest" or an exact player name
+    Target = "Nearest",                 -- "Nearest" or an exact player name (case does not matter)
     Power = 1.0,                        -- multiplies all spike speeds
 
     -- Part 1: directional fling
@@ -30,11 +30,8 @@ local Config = {
     DownSpinSpeed = 0,                  -- angular velocity spike while slamming (0 = straight hit)
     DownDuration = 0.25,                -- seconds to keep slamming
 
-    -- Part 4: wall
-    WallWidth = 12,                     -- studs left-right (my root part size)
-    WallHeight = 16,                    -- studs up-down
-    WallDepth = 2,                      -- studs toward the target
-    WallOffset = 1.0,                   -- studs behind the saved point (half of WallDepth = face on the saved point)
+    -- Part 4: wall (my normal body, no size change)
+    WallOffset = 0.5,                   -- studs behind the saved point (half of my root depth = front face on the saved point)
     WallFollowY = true,                 -- follow the target's Y (false = keep the saved point's Y)
     WallSlowSpeed = 25,                 -- target speed under this = "slowed down"
     WallSlowTime = 0.4,                 -- seconds the target must stay slow before the wall ends
@@ -57,7 +54,7 @@ local State = {
     target = nil,       -- current/last target
     origin = nil,       -- last marked position (where to bring the target)
     stopGen = 0,        -- run ID: STOP and each new run increase it
-    wallRestoreFn = nil, -- puts my body size and inputs back at once
+    wallRestoreFn = nil, -- puts my inputs and collision back at once
 }
 
 return { Config = Config, State = State }

@@ -40,9 +40,12 @@ local function Bring(optionalTarget, gen)
         or H.safeUnit(H.flat(myHRP.CFrame.LookVector))
         or Vector3.new(1, 0, 0)
     local behind = tHRP.Position - dir * H.contactBehind(myHRP, tHRP, dir)
-    pcall(function()
+    local okTp, tpErr = pcall(function()
         myHRP.CFrame = CFrame.lookAt(behind, behind + dir)
     end)
+    if not okTp then
+        warn("[FlingAIM] teleport to the target failed:", tpErr)
+    end
 
     print("[FlingAIM] Step 2/6: teleported to " .. target.Name)
 

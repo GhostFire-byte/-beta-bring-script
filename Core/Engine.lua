@@ -66,8 +66,10 @@ local function Fling(target, aimPoint, direction, gen)
     -- and turn off my Humanoid controller forces so they do not fight
     -- my CFrame and velocity. Both come back when the run ends.
     local oldCanCollide = myHRP.CanCollide
-    pcall(function() myHRP.CanCollide = true end)
-    pcall(function() myHum.PlatformStand = true end)
+    local okFC, fcErr = pcall(function() myHRP.CanCollide = true end)
+    if not okFC then warn("[FlingAIM] could not set my root CanCollide:", fcErr) end
+    local okPS, psErr = pcall(function() myHum.PlatformStand = true end)
+    if not okPS then warn("[FlingAIM] could not set PlatformStand:", psErr) end
 
     local aimPos = aimPoint
     local lastDir = fixedDir
@@ -113,9 +115,12 @@ local function Fling(target, aimPoint, direction, gen)
             --    face touches the target's root part, facing it.
             local gap = H.contactBehind(hrp, tr, dir)
             local behind = tr.Position - dir * gap
-            pcall(function()
+            local okCf, cfErr = pcall(function()
                 hrp.CFrame = CFrame.lookAt(behind, tr.Position)
             end)
+            if not okCf then
+                warn("[FlingAIM] fling CFrame failed:", cfErr)
+            end
 
             -- 2) Velocity spike ALONG the aim direction only.
             --    The physics step of this frame uses this velocity.
@@ -137,9 +142,12 @@ local function Fling(target, aimPoint, direction, gen)
                     local tr2 = H.getHRP(target.Character)
                     if tr2 then
                         local back = tr2.Position - dir * H.contactBehind(hrpNow, tr2, dir)
-                        pcall(function()
+                        local okCf2, cfErr2 = pcall(function()
                             hrpNow.CFrame = CFrame.lookAt(back, tr2.Position)
                         end)
+                        if not okCf2 then
+                            warn("[FlingAIM] fling CFrame failed:", cfErr2)
+                        end
                     end
                 end
                 H.setVel(hrpNow, Vector3.zero, Vector3.zero)
@@ -152,11 +160,13 @@ local function Fling(target, aimPoint, direction, gen)
     -- back (current character, even after STOP)
     local endHRP = H.getHRP(H.LocalPlayer.Character)
     if endHRP then
-        pcall(function() endHRP.CanCollide = oldCanCollide end)
+        local okRc, rcErr = pcall(function() endHRP.CanCollide = oldCanCollide end)
+        if not okRc then warn("[FlingAIM] could not restore my root CanCollide:", rcErr) end
     end
     local endHum = H.getHum(H.LocalPlayer.Character)
     if endHum then
-        pcall(function() endHum.PlatformStand = false end)
+        local okRp, rpErr = pcall(function() endHum.PlatformStand = false end)
+        if not okRp then warn("[FlingAIM] could not restore PlatformStand:", rpErr) end
     end
 
     if H.isCurrent(gen) then
