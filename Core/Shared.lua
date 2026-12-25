@@ -86,6 +86,37 @@ function H.setVel(part, lin, ang)
     end
 end
 
+-- Horizontal speed of a part (studs/sec). Returns 0 when it cannot be read.
+function H.horizontalSpeed(part)
+    if not part then return 0 end
+    local ok, v = pcall(function() return part.AssemblyLinearVelocity end)
+    if not ok or typeof(v) ~= "Vector3" then
+        ok, v = pcall(function() return part.Velocity end)
+    end
+    if not ok or typeof(v) ~= "Vector3" then return 0 end
+    return H.flat(v).Magnitude
+end
+
+-- Extra wait (seconds) for the fling check and the mid-air check when the
+-- network is slow. Uses the ping from Stats when it is available.
+-- The extra wait is capped at 1 second. When the ping cannot be read,
+-- it uses 0.25 seconds.
+function H.lagExtra()
+    local scale = (ctx.Config and ctx.Config.LagExtraScale) or 2
+    local pingSec = nil
+    local ok, ms = pcall(function()
+        local Stats = game:GetService("Stats")
+        return Stats.Network.ServerStatsItem["Data Ping"]:GetValue()
+    end)
+    if ok and type(ms) == "number" and ms == ms and ms > 0 then
+        pingSec = math.min(ms / 1000, 2)
+    end
+    if not pingSec then
+        return 0.25
+    end
+    return math.min(pingSec * scale, 1.0)
+end
+
 -- True when a humanoid is not standing on a floor
 function H.isAirborne(hum, hrp)
     if not hum then return false end

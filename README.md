@@ -41,8 +41,11 @@ downloads the core modules from the same repo.
    then `[FlingAIM] Compatibility OK...`, then the panel opens.
 2. In the panel, click `Player: None` and pick a target from the list.
 3. Click a button:
-   - **BRING** — steps 1 to 5 (bring + slam).
-   - **AUTO: BRING + SLAM + WALL** — steps 1 to 6 (full process, with wall).
+   - **BRING + SLAM (no wall)** — steps 1 to 5 (bring + slam). It does not
+     become the wall.
+   - **AUTO: BRING + SLAM + WALL** — steps 1 to 6. It does the same as
+     BRING, then I stay as the wall at the saved point until the target
+     moves away from it.
    - **STOP** — stop now. It stops the running step and the rest of the
      AUTO sequence (for example, it stops the slam and the wall from
      starting). You can start a new run right away; the old run stops.
@@ -77,14 +80,25 @@ run starts:
 
 1. **Save my position** — this is the "saved point" to bring the target to.
 2. **Teleport to the target** — I stand just behind it.
-3. **Fling the target** at the saved point (directional fling).
-4. **Wait for mid-air** — up to `SlamWaitAirborne` seconds.
+3. **Fling the target** at the saved point (directional fling). After the
+   fling, the script checks for a sign that the target was flung: it moved
+   at least `FlingCheckMinMove` studs (or half the distance to the saved
+   point if it is closer), or it has speed (`FlingCheckMinSpeed`). The check
+   waits `FlingCheckTime` seconds, plus more when the ping is high
+   (`LagExtraScale`). If there is no sign, the run fails and says so.
+4. **Wait for mid-air** — `SlamWaitAirborne` seconds, plus more when the
+   ping is high. If the target is in mid-air, or it moves at least
+   `SlamSkipSpeed` (so it was flung and the mid-air state may be late on the
+   network), the slam runs. Only when the target is on the floor and not
+   moving is the slam skipped; the console and the panel say so.
 5. **Slam straight down** — the floor hit cuts the target's momentum.
-6. **Wall** — my X/Z lock slightly behind the saved point, my Y follows the
-   target, and my movement inputs are ignored. My normal body is the wall:
-   the script does not resize my root part. My root part `CanCollide` is
-   forced on while the wall is on. The wall turns off when the target slows
-   down, dies, leaves, when `WallMaxTime` ends, or when STOP is pressed.
+6. **Wall** (AUTO only) — my X/Z lock slightly behind the saved point, my Y
+   follows the target, and my movement inputs are ignored. My normal body is
+   the wall: the script does not resize my root part. My root part
+   `CanCollide` is forced on while the wall is on. The wall turns off when
+   the target is farther than `WallLeaveDistance` from the saved point, when
+   the target dies or leaves, when `WallMaxTime` ends, or when STOP is
+   pressed.
 
 ## Settings
 
@@ -97,11 +111,17 @@ All settings are in `Core/Config.lua`.
 | `SpikeSpeed` | `100000` | Horizontal fling spike |
 | `ContactOverlap` | `0.1` | Studs my root part overlaps the target's root part so the hit starts in contact |
 | `Duration` | `0.35` | Seconds to keep pushing |
+| `FlingCheckMinMove` | `3` | Fling check: the target must move at least this many studs (or half the distance to the saved point) to count as flung |
+| `FlingCheckMinSpeed` | `60` | Fling check: the target moving at least this fast (studs/sec) also counts as flung |
+| `FlingCheckTime` | `0.5` | Base seconds the fling check waits for the target to start moving |
+| `LagExtraScale` | `2` | Extra wait for the fling check and the mid-air check = ping (seconds) x this, capped at 1 second |
+| `TeleportDelay` | `0` | Wait after teleporting to the target (0 = start the fling at once) |
 | `DownSpeed` | `30000` | Downward slam spike (try 5000..100000) |
+| `SlamSkipSpeed` | `40` | If mid-air is not seen but the target moves at least this fast (studs/sec), slam anyway |
 | `DownDuration` | `0.25` | Seconds to keep slamming |
 | `WallOffset` | `0.5` | Studs behind the saved point; 0.5 puts my body's front on the saved point |
 | `WallFollowY` | `true` | Follow the target's Y |
-| `WallSlowSpeed` / `WallSlowTime` | `25` / `0.4` | When the target counts as slowed down |
+| `WallLeaveDistance` | `32` | The wall turns off when the target is farther than this from the saved point (studs) |
 | `WallMaxTime` | `6.0` | Wall safety time limit (seconds) |
 | `MaxPowerBeta` | `false` | MAX power (Beta): use `MaxPowerSpeed` for the fling |
 | `MaxPowerSpeed` | `1500000` | MAX power fling speed (can force the target through solid objects) |
@@ -168,6 +188,13 @@ Core/Pipeline.lua           BringAndSlam + Auto
 - If the target dies or leaves during the slam wait, the run stops and
   reports it as a failure. If the target is gone before the wall starts,
   AUTO reports that the wall was skipped.
+- The fling check and the mid-air check read the target on your client, so
+  network lag can hide the target's movement for a moment. To keep lag from
+  causing a false failure, both checks wait longer when the ping is high
+  (from Stats, capped at 1 extra second; 0.25 seconds when the ping cannot
+  be read). The fling check also accepts the target's speed as a sign that
+  the fling worked, and the slam runs when the target is moving fast even
+  if mid-air was not confirmed yet.
 - If your executor force-stops the script, Lua cannot run any cleanup code.
   Press STOP or run `_G.FlingAIM_Cleanup()` before you end the script.
 - Logic tests with a fake Roblox API (no Roblox needed) checked: load,

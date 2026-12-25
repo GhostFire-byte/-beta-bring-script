@@ -16,7 +16,8 @@
     If the compatibility check fails, gui.lua refuses to load: no
     panel, no engine. It prints the reason in the console.
 
-    Buttons:  BRING = steps 1 to 5,  AUTO = steps 1 to 6 (with wall),
+    Buttons:  BRING = steps 1 to 5 (bring + slam, no wall),
+              AUTO = steps 1 to 6 (same as BRING, then the wall),
               STOP  = stop now (stops the rest of the sequence too),
               MAX POWER (Beta) = off by default
     There are no hotkeys. Use the GUI buttons only.
@@ -282,7 +283,7 @@ local function refreshList()
             selected = p
             dropdownBtn.Text = "Player: " .. p.Name .. "  (click to change)"
             listFrame.Visible = false
-            setStatus("Selected " .. p.Name .. ". Press BRING or AUTO.")
+            setStatus("Selected " .. p.Name .. ". BRING = bring + slam. AUTO = bring + slam + wall.")
         end)
     end
 end
@@ -304,8 +305,8 @@ local guiApi = {
     Refresh = refreshList,
 }
 
--- BRING button: steps 1 to 5 (bring + slam)
-local bringBtn = addButton("BRING", 82, 38, Color3.fromRGB(200, 60, 60), function()
+-- BRING button: steps 1 to 5 (bring + slam, no wall)
+local bringBtn = addButton("BRING + SLAM (no wall)", 82, 38, Color3.fromRGB(200, 60, 60), function()
     if not selected then
         setStatus("Select a player first.")
         return
@@ -325,6 +326,8 @@ local autoBtn = addButton("AUTO: BRING + SLAM + WALL", 126, 38, Color3.fromRGB(6
         guiApi.OnAuto(selected)
     end
 end)
+autoBtn.TextWrapped = true
+autoBtn.TextSize = 12
 
 -- STOP button
 addButton("STOP", 170, 30, Color3.fromRGB(85, 65, 40), function()
@@ -500,11 +503,16 @@ local function guiRun(player, mode)
                 guiSetStatus("AUTO failed: " .. tostring(err))
             end
         else
-            ok, err = API.BringAndSlam(player)
+            local note
+            ok, err, note = API.BringAndSlam(player)
             if H.isWorking() then return end
             if ok then
                 print("[FlingAIM] BRING finished for " .. name)
-                guiSetStatus("BRING finished for " .. name .. ".")
+                if note then
+                    guiSetStatus("BRING finished for " .. name .. " (" .. tostring(note) .. ").")
+                else
+                    guiSetStatus("BRING finished for " .. name .. ".")
+                end
             elseif tostring(err) == "stopped" then
                 guiSetStatus("Stopped.")
             else
@@ -654,6 +662,6 @@ end
 _G.FlingAIM_Cleanup = cleanup
 
 warn("[FlingAIM] Anti-cheat note: this script may be flagged, kicked, or banned in games with anti-cheat. Use it at your own risk.")
-print("[FlingAIM] Ready. BRING = steps 1-5, AUTO = steps 1-6 (with wall). No hotkeys: use the GUI buttons.")
+print("[FlingAIM] Ready. BRING = bring + slam (no wall). AUTO = bring + slam + wall. No hotkeys: use the GUI buttons.")
 print("[FlingAIM] Wall note: the wall is my normal body. The script does not resize me.")
 return true

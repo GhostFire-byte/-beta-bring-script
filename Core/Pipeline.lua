@@ -26,17 +26,40 @@ local function doBringAndSlam(target, gen)
     -- Step 4: wait for the target to be in mid-air (or until the timeout)
     print("[FlingAIM] Step 4/6: waiting for " .. target.Name .. " to be in mid-air...")
     local waitStart = os.clock()
-    while os.clock() - waitStart < Config.SlamWaitAirborne do
+    -- The wait gets longer when the ping is high, so network lag does not
+    -- hide a target that is in the air.
+    local waitLimit = (Config.SlamWaitAirborne or 0.5) + H.lagExtra()
+    local skipSpeed = Config.SlamSkipSpeed or 40
+    local airborne = false
+    local movingFast = false
+    while os.clock() - waitStart < waitLimit do
         if not H.isCurrent(gen) then return false, "stopped" end
         local tr = H.getHRP(target.Character)
         local th = H.getHum(target.Character)
         if not (tr and th) then return false, "target left or lost its character" end
         if th.Health <= 0 then return false, "target died" end
-        if H.isAirborne(th, tr) then break end
+        if H.isAirborne(th, tr) then
+            airborne = true
+            break
+        end
+        -- Mid-air not seen yet, but a fast target was flung: do not skip
+        if H.horizontalSpeed(tr) >= skipSpeed then
+            movingFast = true
+            break
+        end
         task.wait(0.02)
     end
 
     if not H.isCurrent(gen) then return false, "stopped" end
+
+    if not airborne and not movingFast then
+        -- The target is on the floor and not moving: the slam is skipped.
+        print("[FlingAIM] Slam skipped: " .. target.Name .. " was not in mid-air and not moving after the fling.")
+        return true, nil, "slam skipped: target was not in mid-air"
+    end
+    if not airborne then
+        print("[FlingAIM] Mid-air was not confirmed for " .. target.Name .. " (network lag), but the target is moving fast. Slamming anyway.")
+    end
 
     if Config.SlamDelay and Config.SlamDelay > 0 then
         task.wait(Config.SlamDelay)
@@ -60,7 +83,7 @@ local function BringAndSlam(optionalTarget)
     local gen = H.beginRun()
     state.busy = true
     state.busyGen = gen
-    local ok, r1, r2 = pcall(doBringAndSlam, target, gen)
+    local ok, r1, r2, r3 = pcall(doBringAndSlam, target, gen)
     -- Only the newest run may clear busy (STOP or a new run may own it now)
     if H.isCurrent(gen) then
         state.busy = false
@@ -70,7 +93,7 @@ local function BringAndSlam(optionalTarget)
         warn("[FlingAIM] bring + slam error:", r1)
         return false, tostring(r1)
     end
-    return r1, r2
+    return r1, r2, r3
 end
 
 local function doAuto(target, gen)

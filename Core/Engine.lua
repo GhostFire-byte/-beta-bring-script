@@ -74,6 +74,17 @@ local function Fling(target, aimPoint, direction, gen)
     local aimPos = aimPoint
     local lastDir = fixedDir
 
+    -- Fling check: did the target really move? It compares the target's
+    -- position with its start position, and uses the distance to the
+    -- marked point so a target that is already very close is not failed.
+    local startPos = tHRP.Position
+    local aimDist = nil
+    if aimPoint ~= nil then
+        aimDist = H.flat(aimPoint - startPos).Magnitude
+    end
+    local maxMoved = 0
+    local checkFailed = nil
+
     local ok, err = pcall(function()
         local flip = 1
         local deadline = os.clock() + Config.Duration
@@ -91,6 +102,9 @@ local function Fling(target, aimPoint, direction, gen)
             local tr = H.getHRP(target.Character)
             local th = H.getHum(target.Character)
             if not (tr and th) or th.Health <= 0 then break end
+
+            local movedNow = H.flat(tr.Position - startPos).Magnitude
+            if movedNow > maxMoved then maxMoved = movedNow end
 
             -- Re-resolve the aim direction every frame (point mode)
             if aimPos then
@@ -154,6 +168,57 @@ local function Fling(target, aimPoint, direction, gen)
             end
             if not stillOn then break end
         end
+
+        -- Fling check: wait for a sign that the target was flung (it moved
+        -- or it has speed). The wait gets longer when the ping is high, so
+        -- network lag does not cause a false failure.
+        if state.active and H.isCurrent(gen) then
+            local need = Config.FlingCheckMinMove or 3
+            if aimDist then
+                need = math.min(need, math.max(1, aimDist * 0.5))
+            end
+            local minSpeed = Config.FlingCheckMinSpeed or 60
+            local waitTime = (Config.FlingCheckTime or 0.5) + H.lagExtra()
+            local checkUntil = os.clock() + waitTime
+            local gone = nil
+            local confirmed = false
+            local maxSpeed = 0
+            while true do
+                local trEnd = H.getHRP(target.Character)
+                if trEnd then
+                    local moved = H.flat(trEnd.Position - startPos).Magnitude
+                    if moved > maxMoved then maxMoved = moved end
+                    local sp = H.horizontalSpeed(trEnd)
+                    if sp > maxSpeed then maxSpeed = sp end
+                    if maxMoved >= need or maxSpeed >= minSpeed then
+                        confirmed = true
+                        break
+                    end
+                end
+                local thEnd = H.getHum(target.Character)
+                if not trEnd or not thEnd then
+                    gone = "the target left or lost its character during the fling"
+                    break
+                end
+                if thEnd.Health <= 0 then
+                    gone = "the target died during the fling"
+                    break
+                end
+                if os.clock() >= checkUntil then break end
+                task.wait(0.05)
+            end
+            if gone then
+                checkFailed = gone
+            elseif not confirmed then
+                checkFailed = string.format(
+                    "the target did not move (%.1f of %.1f studs) and no speed change was seen in %.2f s. The fling failed: the target may be anchored, or player collisions may be off",
+                    maxMoved, need, waitTime)
+            else
+                print(string.format(
+                    "[FlingAIM] Fling check OK: %s moved %.0f studs, speed %.0f.",
+                    target.Name, maxMoved, maxSpeed))
+            end
+        end
     end)
 
     -- Give my root part its old CanCollide back and my Humanoid control
@@ -179,6 +244,10 @@ local function Fling(target, aimPoint, direction, gen)
         return false, tostring(err)
     end
     if not H.isCurrent(gen) then return false, "stopped" end
+    if checkFailed then
+        warn("[FlingAIM] Fling check FAILED: " .. checkFailed)
+        return false, checkFailed
+    end
     return true
 end
 

@@ -8,3 +8,7 @@
 
 # Reference material only (has its own git repo).
 /examples/
+
+# Local obfuscator tool and its output (do not commit).
+/obfuscator.lua
+*.obf.lua

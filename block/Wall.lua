@@ -10,8 +10,8 @@
         forced on while the wall is on.
       - My movement and jump inputs are ignored (keyboard and mouse).
         The script itself still moves me as the wall.
-    The wall turns off when the target slows down, dies, leaves,
-    when WallMaxTime ends, or when STOP is pressed.
+    The wall turns off when the target moves away from the saved point,
+    dies, leaves, when WallMaxTime ends, or when STOP is pressed.
     Blocking call.
 ]]
 local ctx = ...
@@ -166,7 +166,6 @@ local function Wall(target, gen)
 
     local okCall, reason = pcall(function()
         local deadline = os.clock() + Config.WallMaxTime
-        local slowSince = nil
         local why = "stopped by user"
 
         while state.active and H.isCurrent(gen) do
@@ -226,16 +225,12 @@ local function Wall(target, gen)
             -- 3) Zero my own velocity so physics does not move me
             H.setVel(hrp, Vector3.zero, Vector3.zero)
 
-            -- 4) Turn off when the target has slowed down for a moment
-            local speed = H.flat(tr.AssemblyLinearVelocity).Magnitude
-            if speed < Config.WallSlowSpeed then
-                if slowSince == nil then slowSince = os.clock() end
-                if os.clock() - slowSince >= Config.WallSlowTime then
-                    why = "target slowed down"
-                    break
-                end
-            else
-                slowSince = nil
+            -- 4) Turn off when the target has moved away from the saved point
+            local leaveDist = Config.WallLeaveDistance or 32
+            local away = H.flat(tr.Position - origin).Magnitude
+            if away > leaveDist then
+                why = string.format("target moved away from the saved point (%.0f studs)", away)
+                break
             end
         end
 

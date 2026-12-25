@@ -62,7 +62,9 @@ local function Bring(optionalTarget, gen)
     local ok, err = API.Fling(target, origin, nil, gen)
     if not H.isCurrent(gen) then return false, "stopped" end
     if ok then
-        print("[FlingAIM] Flung " .. target.Name .. ". The target should now fly toward the marked point.")
+        print("[FlingAIM] Step 3/6 done: " .. target.Name .. " was flung toward the marked point.")
+    else
+        print("[FlingAIM] Step 3/6 failed: " .. tostring(err))
     end
     return ok, err
 end
