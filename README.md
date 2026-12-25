@@ -82,8 +82,9 @@ run starts:
 5. **Slam straight down** — the floor hit cuts the target's momentum.
 6. **Wall** — my X/Z lock slightly behind the saved point, my Y follows the
    target, my root part becomes a 12 x 16 x 2 box, and my movement inputs are
-   ignored. The wall turns off when the target slows down, dies, leaves, when
-   `WallMaxTime` ends, or when STOP is pressed.
+   ignored. The wall box only shows on my screen: other players still see
+   and hit my normal body. The wall turns off when the target slows down,
+   dies, leaves, when `WallMaxTime` ends, or when STOP is pressed.
 
 ## Settings
 
@@ -94,10 +95,9 @@ All settings are in `Core/Config.lua`.
 | `Target` | `"Nearest"` | `"Nearest"` or an exact player name |
 | `Power` | `1.0` | Multiplies all spike speeds |
 | `SpikeSpeed` | `100000` | Horizontal fling spike |
-| `ContactOffset` | `1.0` | Studs behind the target where I stand (0..2) |
+| `ContactOverlap` | `0.1` | Studs my root part overlaps the target's root part so the hit starts in contact |
 | `Duration` | `0.35` | Seconds to keep pushing |
 | `DownSpeed` | `30000` | Downward slam spike (try 5000..100000) |
-| `DownOffset` | `1.0` | Studs above the target where I stand (0..2) |
 | `DownDuration` | `0.25` | Seconds to keep slamming |
 | `WallWidth` / `WallHeight` / `WallDepth` | `12` / `16` / `2` | Wall box size |
 | `WallOffset` | `1.0` | Studs behind the saved point; half of `WallDepth` puts the wall face on the saved point |
@@ -115,6 +115,7 @@ Tuning tips:
 - Target passes through the floor: lower `DownSpeed`.
 - Slam too weak: raise `DownSpeed`.
 - Target slips around the wall: raise `WallWidth`.
+- Target flies sideways during a fling: keep `ContactOverlap` small (0.05 to 0.2).
 - Wall hits ceilings: lower `WallHeight`.
 
 ## Project structure
@@ -145,7 +146,10 @@ Core/Pipeline.lua           BringAndSlam + Auto
   warning and asks you. It cannot know the whole map.
 - MAX power (Beta) only raises the fling speed. If the target still hits a
   wall, the game's physics did not let it pass.
-- The wall needs the root part resize to reach other players' clients.
+- The wall hitbox is only on my screen. A client cannot send a part size
+  change to the server or to other players. Other players see and hit my
+  normal body, not the 12 x 16 x 2 wall box. The script prints this note
+  in the console when it loads and when the wall turns on.
 - If your executor force-stops the script, Lua cannot run any cleanup code.
   Press STOP or run `_G.FlingAIM_Cleanup()` before you end the script.
 - Logic tests with a fake Roblox API (no Roblox needed) checked: load,

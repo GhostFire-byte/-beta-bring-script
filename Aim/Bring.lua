@@ -37,7 +37,7 @@ local function Bring(optionalTarget, gen)
     local dir = H.safeUnit(H.flat(origin - tHRP.Position))
         or H.safeUnit(H.flat(myHRP.CFrame.LookVector))
         or Vector3.new(1, 0, 0)
-    local behind = tHRP.Position - dir * Config.ContactOffset
+    local behind = tHRP.Position - dir * H.contactBehind(myHRP, tHRP, dir)
     pcall(function()
         myHRP.CFrame = CFrame.lookAt(behind, behind + dir)
     end)

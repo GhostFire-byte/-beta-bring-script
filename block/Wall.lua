@@ -138,6 +138,7 @@ local function Wall(target, gen)
         "[FlingAIM] Step 6/6: Wall ON at (%.1f, %.1f, %.1f). Holding X/Z, following %s's Y. Size %g x %g x %g. Inputs locked.",
         wallXZ.X, wallXZ.Y, wallXZ.Z, target.Name,
         Config.WallWidth, Config.WallHeight, Config.WallDepth))
+    print("[FlingAIM] Wall note: the wall hitbox only shows on my screen. Other players still see and hit my normal body.")
 
     local okCall, reason = pcall(function()
         local deadline = os.clock() + Config.WallMaxTime

@@ -36,6 +36,40 @@ function H.safeUnit(v)
     return v / m
 end
 
+-- Exact half-size of a part along a direction, using the part's rotation
+function H.halfExtentAlong(part, dir)
+    local sz = part.Size
+    local m = dir.Magnitude
+    if m < 1e-6 then return (sz.X + sz.Y + sz.Z) / 6 end
+    local u = dir / m
+    local cf = part.CFrame
+    return 0.5 * (
+        math.abs(u:Dot(cf.RightVector)) * sz.X +
+        math.abs(u:Dot(cf.UpVector)) * sz.Y +
+        math.abs(u:Dot(cf.LookVector)) * sz.Z
+    )
+end
+
+-- Center-to-center distance behind the target so my root part's front
+-- face touches the target's root part face along dir. I face the target
+-- (CFrame.lookAt), so my depth (Z) faces it. A small overlap
+-- (Config.ContactOverlap) keeps the two parts in contact from the first
+-- physics step, so the hit lands on my center body.
+function H.contactBehind(myHRP, tr, dir)
+    local overlap = ctx.Config.ContactOverlap or 0.1
+    local myHalf = myHRP.Size.Z * 0.5
+    return myHalf + H.halfExtentAlong(tr, dir) - overlap
+end
+
+-- Center-to-center distance above the target so my root part's bottom
+-- face touches the target's root part top face. I stand upright
+-- (CFrame.new), so my height (Y) faces down. The target may be tilted.
+function H.contactAbove(myHRP, tr)
+    local overlap = ctx.Config.ContactOverlap or 0.1
+    local myHalf = myHRP.Size.Y * 0.5
+    return myHalf + H.halfExtentAlong(tr, Vector3.new(0, 1, 0)) - overlap
+end
+
 function H.setVel(part, lin, ang)
     pcall(function()
         part.AssemblyLinearVelocity = lin

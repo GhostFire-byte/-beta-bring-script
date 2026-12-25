@@ -623,3 +623,4 @@ _G.FlingAIM_Cleanup = cleanup
 
 warn("[FlingAIM] Anti-cheat note: this script may be flagged, kicked, or banned in games with anti-cheat. Use it at your own risk.")
 print("[FlingAIM] Ready. BRING = steps 1-5, AUTO = steps 1-6 (with wall). No hotkeys: use the GUI buttons.")
+print("[FlingAIM] Wall note: the wall hitbox only shows on my screen. Other players still see my normal body.")

@@ -11,8 +11,8 @@ local Config = {
 
     -- Part 1: directional fling
     SpikeSpeed = 100000,                -- horizontal velocity spike
-    SpinSpeed = 100000,                 -- angular velocity spike
-    ContactOffset = 1.0,                -- studs behind the target where I stand (keep 0..2)
+    SpinSpeed = 0,                      -- angular velocity spike (0 = straight hit; above 0 can make the target fly sideways)
+    ContactOverlap = 0.1,               -- studs my root part overlaps the target's root part so the hit is in contact from the first physics step
     Duration = 0.35,                    -- seconds to keep pushing
 
     -- MAX power (Beta): OFF by default. Turn it on in the GUI or here.
@@ -27,8 +27,7 @@ local Config = {
     SlamWaitAirborne = 0.5,             -- max seconds to wait for the target to be mid-air
     SlamDelay = 0.05,                   -- extra wait after the target is airborne
     DownSpeed = 30000,                  -- velocity spike straight down (try 5000..100000)
-    DownSpinSpeed = 30000,              -- angular velocity spike while slamming
-    DownOffset = 1.0,                   -- studs ABOVE the target where I stand (keep 0..2)
+    DownSpinSpeed = 0,                  -- angular velocity spike while slamming (0 = straight hit)
     DownDuration = 0.25,                -- seconds to keep slamming
 
     -- Part 4: wall
