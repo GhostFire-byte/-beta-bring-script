@@ -4,6 +4,10 @@
       BringAndSlam(optionalTarget) -> ok, err        (steps 1 to 5)
       Auto(optionalTarget) -> ok, err, reason        (steps 1 to 6, with wall)
     Blocking calls. Uses ctx.API.Bring, ctx.API.Slam, ctx.API.Wall.
+
+    Run ID: each sequence gets a new run ID (gen) from H.beginRun().
+    STOP and every new run make older IDs out of date. A step with an
+    old ID does nothing, and the sequence stops between steps.
 ]]
 local ctx = ...
 
@@ -12,9 +16,10 @@ local Config = ctx.Config
 local state = ctx.State
 local API = ctx.API
 
-local function doBringAndSlam(target)
+local function doBringAndSlam(target, gen)
     -- Steps 1 to 3: bring the target to my marked position
-    local ok, err = API.Bring(target)
+    local ok, err = API.Bring(target, gen)
+    if not H.isCurrent(gen) then return false, "stopped" end
     if not ok then return false, err end
     if not Config.SlamAfterBring then return true end
 
@@ -22,6 +27,7 @@ local function doBringAndSlam(target)
     print("[FlingAIM] Step 4/6: waiting for " .. target.Name .. " to be in mid-air...")
     local waitStart = os.clock()
     while os.clock() - waitStart < Config.SlamWaitAirborne do
+        if not H.isCurrent(gen) then return false, "stopped" end
         local tr = H.getHRP(target.Character)
         local th = H.getHum(target.Character)
         if not (tr and th) or th.Health <= 0 then return true end
@@ -29,13 +35,16 @@ local function doBringAndSlam(target)
         task.wait(0.02)
     end
 
+    if not H.isCurrent(gen) then return false, "stopped" end
+
     if Config.SlamDelay and Config.SlamDelay > 0 then
         task.wait(Config.SlamDelay)
+        if not H.isCurrent(gen) then return false, "stopped" end
     end
 
     -- Step 5: slam the target straight down
     print("[FlingAIM] Step 5/6: slamming " .. target.Name .. " straight down...")
-    local ok2, err2 = API.Slam(target)
+    local ok2, err2 = API.Slam(target, gen)
     if ok2 then
         print("[FlingAIM] Slam done. The floor hit should cut " .. target.Name .. "'s momentum.")
     end
@@ -47,9 +56,11 @@ local function BringAndSlam(optionalTarget)
     local target = optionalTarget or H.findTarget()
     if not target or target == H.LocalPlayer then return false, "no target" end
 
+    local gen = H.beginRun()
     state.busy = true
-    local ok, r1, r2 = pcall(doBringAndSlam, target)
-    state.busy = false
+    local ok, r1, r2 = pcall(doBringAndSlam, target, gen)
+    -- Only the newest run may clear busy (STOP or a new run may own it now)
+    if H.isCurrent(gen) then state.busy = false end
     if not ok then
         warn("[FlingAIM] bring + slam error:", r1)
         return false, tostring(r1)
@@ -57,9 +68,10 @@ local function BringAndSlam(optionalTarget)
     return r1, r2
 end
 
-local function doAuto(target)
+local function doAuto(target, gen)
     -- Steps 1 to 5: bring + slam
-    local ok, err = doBringAndSlam(target)
+    local ok, err = doBringAndSlam(target, gen)
+    if not H.isCurrent(gen) then return false, "stopped" end
     if not ok then return false, err end
 
     -- Wall only if the target is still valid and I have a saved point
@@ -69,7 +81,7 @@ local function doAuto(target)
     if not state.origin then return true end
 
     -- Step 6: wall
-    return API.Wall(target)
+    return API.Wall(target, gen)
 end
 
 local function Auto(optionalTarget)
@@ -77,9 +89,10 @@ local function Auto(optionalTarget)
     local target = optionalTarget or H.findTarget()
     if not target or target == H.LocalPlayer then return false, "no target" end
 
+    local gen = H.beginRun()
     state.busy = true
-    local ok, r1, r2, r3 = pcall(doAuto, target)
-    state.busy = false
+    local ok, r1, r2, r3 = pcall(doAuto, target, gen)
+    if H.isCurrent(gen) then state.busy = false end
     if not ok then
         warn("[FlingAIM] auto error:", r1)
         return false, tostring(r1)

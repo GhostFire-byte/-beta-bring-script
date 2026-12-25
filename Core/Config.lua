@@ -15,6 +15,10 @@ local Config = {
     ContactOffset = 1.0,                -- studs behind the target where I stand (keep 0..2)
     Duration = 0.35,                    -- seconds to keep pushing
 
+    -- MAX power (Beta): OFF by default. Turn it on in the GUI or here.
+    MaxPowerBeta = false,               -- true = use MaxPowerSpeed instead of SpikeSpeed
+    MaxPowerSpeed = 1500000,            -- flings so fast the target can pass through solid objects
+
     -- Part 2: bring
     TeleportDelay = 0.02,               -- small wait after teleporting to the target
 
@@ -40,9 +44,10 @@ local Config = {
     -- Compatibility check (Core/Compat.lua)
     CompatWait = 3,                     -- seconds to wait for another player to test collisions
 
-    -- Keys
-    FireKey = Enum.KeyCode.F,           -- full AUTO process
-    SlamKey = Enum.KeyCode.G,           -- slam only
+    -- Safety warnings: the GUI shows a warning and asks before it continues
+    MaxDistance = 300,                  -- warn when the target is farther than this (studs)
+    SpaceCheck = true,                  -- warn when the target has little open space around it
+    SpaceCheckDistance = 24,            -- studs of open space wanted around the target
 }
 
 local State = {
@@ -51,6 +56,8 @@ local State = {
     wallOn = false,     -- the wall is active
     target = nil,       -- current/last target
     origin = nil,       -- last marked position (where to bring the target)
+    stopGen = 0,        -- run ID: STOP and each new run increase it
+    wallRestoreFn = nil, -- puts my body size and inputs back at once
 }
 
 return { Config = Config, State = State }

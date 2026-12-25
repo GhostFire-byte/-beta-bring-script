@@ -1,6 +1,7 @@
 --[[
     Aim/Bring.lua — PART 2: aim + bring
-    Returns { Bring = function(optionalTarget) -> ok, err }
+    Returns { Bring = function(optionalTarget, gen) -> ok, err }
+    gen = run ID from Core/Pipeline.lua (optional).
     Steps 1 to 3:
       1. Save my position (the point to bring the target to).
       2. Teleport my player to the target.
@@ -14,7 +15,7 @@ local Config = ctx.Config
 local state = ctx.State
 local API = ctx.API
 
-local function Bring(optionalTarget)
+local function Bring(optionalTarget, gen)
     if state.active then return false, "already active" end
 
     local target = optionalTarget or H.findTarget()
@@ -22,6 +23,9 @@ local function Bring(optionalTarget)
 
     local myHRP, myHum, tHRP, tHum = H.checkPair(target)
     if not myHRP then return false, myHum end
+
+    gen = gen or H.beginRun()
+    if not H.isCurrent(gen) then return false, "stopped" end
 
     -- 1) Mark my position: the point to bring the target to
     local origin = myHRP.Position
@@ -45,8 +49,12 @@ local function Bring(optionalTarget)
     end
 
     -- 3) Fling the target at my marked position
+    if Config.MaxPowerBeta then
+        print("[FlingAIM] MAX power (Beta) is ON: very high fling speed.")
+    end
     print("[FlingAIM] Step 3/6: flinging " .. target.Name .. " toward my marked position...")
-    local ok, err = API.Fling(target, origin)
+    local ok, err = API.Fling(target, origin, nil, gen)
+    if not H.isCurrent(gen) then return false, "stopped" end
     if ok then
         print("[FlingAIM] Flung " .. target.Name .. ". The target should now fly toward the marked point.")
     end

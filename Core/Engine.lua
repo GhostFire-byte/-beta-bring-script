@@ -1,8 +1,10 @@
 --[[
     Core/Engine.lua — PART 1: directional fling engine
-    Returns { Fling = function(target, aimPoint, direction) -> ok, err }
+    Returns { Fling = function(target, aimPoint, direction, gen) -> ok, err }
     The target is pushed from its position toward aimPoint (or along
     a fixed direction). Blocking call.
+    gen = run ID from Core/Pipeline.lua or Core/Shared.lua (optional).
+    When Config.MaxPowerBeta is true, MAX power (Beta) speed is used.
 ]]
 local ctx = ...
 
@@ -11,11 +13,13 @@ local Config = ctx.Config
 local state = ctx.State
 local RunService = H.RunService
 
-local function Fling(target, aimPoint, direction)
+local function Fling(target, aimPoint, direction, gen)
     if state.active then return false, "already flinging" end
 
     local myHRP, myHum, tHRP, tHum = H.checkPair(target)
     if not myHRP then return false, myHum end
+
+    gen = gen or H.beginRun()
 
     if aimPoint == nil and direction == nil then
         return false, "no aim given"
@@ -37,8 +41,10 @@ local function Fling(target, aimPoint, direction)
         local flip = 1
         local deadline = os.clock() + Config.Duration
 
-        while state.active and os.clock() < deadline do
+        while state.active and H.isCurrent(gen) and os.clock() < deadline do
             RunService.Heartbeat:Wait()
+            -- STOP may have happened during the wait: do nothing more
+            if not (state.active and H.isCurrent(gen)) then break end
 
             local hrp = H.getHRP(H.LocalPlayer.Character)
             local hum = H.getHum(H.LocalPlayer.Character)
@@ -59,7 +65,11 @@ local function Fling(target, aimPoint, direction)
                 lastDir = dir
             end
 
-            local sLin = Config.SpikeSpeed * Config.Power
+            local baseSpeed = Config.SpikeSpeed
+            if Config.MaxPowerBeta then
+                baseSpeed = Config.MaxPowerSpeed
+            end
+            local sLin = baseSpeed * Config.Power
             local sAng = Config.SpinSpeed * Config.Power
             flip = -flip
 
@@ -79,7 +89,7 @@ local function Fling(target, aimPoint, direction)
             RunService.RenderStepped:Wait()
 
             -- 4) Glue back behind the target and clear my velocity
-            if state.active and os.clock() < deadline then
+            if state.active and H.isCurrent(gen) and os.clock() < deadline then
                 local tr2 = H.getHRP(target.Character)
                 if hrp.Parent and tr2 then
                     local back = tr2.Position - dir * Config.ContactOffset
@@ -92,13 +102,16 @@ local function Fling(target, aimPoint, direction)
         end
     end)
 
-    state.active = false
-    H.clearMyState()
+    if H.isCurrent(gen) then
+        state.active = false
+        H.clearMyState()
+    end
 
     if not ok then
         warn("[FlingAIM] fling error:", err)
         return false, tostring(err)
     end
+    if not H.isCurrent(gen) then return false, "stopped" end
     return true
 end
 

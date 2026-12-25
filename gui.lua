@@ -17,8 +17,9 @@
     panel, no engine. It prints the reason in the console.
 
     Buttons:  BRING = steps 1 to 5,  AUTO = steps 1 to 6 (with wall),
-              STOP  = stop now
-    Keys:     F = AUTO,  G = slam only
+              STOP  = stop now (stops the rest of the sequence too),
+              MAX POWER (Beta) = off by default
+    There are no hotkeys. Use the GUI buttons only.
 ]]
 
 local BASE = ...
@@ -27,11 +28,14 @@ if type(BASE) ~= "string" or BASE == "" then
     return
 end
 
-if _G.FlingAIM_Cleanup then pcall(_G.FlingAIM_Cleanup) end
-if _G.FlingGUI_Cleanup then pcall(_G.FlingGUI_Cleanup) end
+-- Re-execute guard: if an older copy is still loaded, clean it up first
+if _G.FlingAIM_Cleanup or _G.FlingGUI_Cleanup then
+    print("[FlingAIM] An old copy is still loaded. Cleaning it up first...")
+    if _G.FlingAIM_Cleanup then pcall(_G.FlingAIM_Cleanup) end
+    if _G.FlingGUI_Cleanup then pcall(_G.FlingGUI_Cleanup) end
+end
 
 local Players = game:GetService("Players")
-local UserInputService = game:GetService("UserInputService")
 local LocalPlayer = Players.LocalPlayer
 
 local ctx = {
@@ -124,7 +128,7 @@ gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
 
 local panel = Instance.new("Frame")
 panel.Name = "Panel"
-panel.Size = UDim2.new(0, 300, 0, 288)
+panel.Size = UDim2.new(0, 300, 0, 308)
 panel.Position = UDim2.new(0, 20, 0, 20)
 panel.BackgroundColor3 = Color3.fromRGB(18, 20, 28)
 panel.BorderSizePixel = 0
@@ -174,7 +178,7 @@ addLabel("FLING AIM", 10, 24, Color3.fromRGB(255, 90, 90), true)
 
 local dropdownBtn = addButton("Player: None  (click to select)", 40, 32, Color3.fromRGB(40, 45, 55))
 
-local statusLabel = addLabel("Select a player to start.", 208, 36, Color3.fromRGB(150, 160, 175))
+local statusLabel = addLabel("Select a player to start.", 240, 36, Color3.fromRGB(150, 160, 175))
 
 local function setStatus(text)
     statusLabel.Text = text
@@ -279,7 +283,6 @@ local bringBtn = addButton("BRING", 82, 38, Color3.fromRGB(200, 60, 60), functio
         setStatus("Select a player first.")
         return
     end
-    setStatus("BRING: working on " .. selected.Name .. "...")
     if guiApi.OnBring then
         guiApi.OnBring(selected)
     end
@@ -291,7 +294,6 @@ local autoBtn = addButton("AUTO: BRING + SLAM + WALL", 126, 38, Color3.fromRGB(6
         setStatus("Select a player first.")
         return
     end
-    setStatus("AUTO: working on " .. selected.Name .. "...")
     if guiApi.OnAuto then
         guiApi.OnAuto(selected)
     end
@@ -303,11 +305,36 @@ addButton("STOP", 170, 30, Color3.fromRGB(85, 65, 40), function()
     setStatus("Stopped.")
 end)
 
+-- MAX power (Beta) toggle: OFF by default
+local MAX_TEXT_ON = "MAX POWER (Beta): ON  (click to turn off)"
+local MAX_TEXT_OFF = "MAX POWER (Beta): OFF  (click to turn on)"
+local maxBtn
+local function refreshMaxButton()
+    if not maxBtn then return end
+    if Config.MaxPowerBeta then
+        maxBtn.Text = MAX_TEXT_ON
+        maxBtn.BackgroundColor3 = Color3.fromRGB(175, 105, 30)
+    else
+        maxBtn.Text = MAX_TEXT_OFF
+        maxBtn.BackgroundColor3 = Color3.fromRGB(55, 50, 45)
+    end
+end
+maxBtn = addButton(MAX_TEXT_OFF, 206, 28, Color3.fromRGB(55, 50, 45), function()
+    Config.MaxPowerBeta = not Config.MaxPowerBeta
+    refreshMaxButton()
+    if Config.MaxPowerBeta then
+        setStatus("MAX power (Beta) ON: flings can force the target through solid objects.")
+    else
+        setStatus("MAX power (Beta) OFF.")
+    end
+end)
+refreshMaxButton()
+
 -- Hover warning on the BRING button
 local tooltip = Instance.new("Frame")
 tooltip.Name = "WarningTooltip"
 tooltip.Size = UDim2.new(1, -20, 0, 36)
-tooltip.Position = UDim2.new(0, 10, 0, 208)
+tooltip.Position = UDim2.new(0, 10, 0, 240)
 tooltip.BackgroundColor3 = Color3.fromRGB(90, 70, 25)
 tooltip.BorderSizePixel = 0
 tooltip.Visible = false
@@ -332,7 +359,72 @@ tooltipText.Parent = tooltip
 bringBtn.MouseEnter:Connect(function() tooltip.Visible = true end)
 bringBtn.MouseLeave:Connect(function() tooltip.Visible = false end)
 
-addLabel("Hover BRING for a warning.", 248, 20, Color3.fromRGB(110, 120, 135))
+addLabel("Hover BRING for a warning.", 280, 20, Color3.fromRGB(110, 120, 135))
+
+-- Ask dialog: shows a warning and buttons. Used before a run starts.
+local dialog = Instance.new("Frame")
+dialog.Name = "AskDialog"
+dialog.Size = UDim2.new(1, 0, 1, 0)
+dialog.Position = UDim2.new(0, 0, 0, 0)
+dialog.BackgroundColor3 = Color3.fromRGB(12, 14, 20)
+dialog.BorderSizePixel = 0
+dialog.Visible = false
+dialog.ZIndex = 100
+dialog.Parent = panel
+local dialogCorner = Instance.new("UICorner")
+dialogCorner.CornerRadius = UDim.new(0, 8)
+dialogCorner.Parent = dialog
+
+local dialogText = Instance.new("TextLabel")
+dialogText.Size = UDim2.new(1, -20, 0, 120)
+dialogText.Position = UDim2.new(0, 10, 0, 10)
+dialogText.BackgroundTransparency = 1
+dialogText.TextColor3 = Color3.fromRGB(255, 225, 140)
+dialogText.Font = Enum.Font.Gotham
+dialogText.TextSize = 11
+dialogText.TextWrapped = true
+dialogText.TextXAlignment = Enum.TextXAlignment.Left
+dialogText.TextYAlignment = Enum.TextYAlignment.Top
+dialogText.ZIndex = 101
+dialogText.Parent = dialog
+
+local dialogButtons = {}
+
+local function hideDialog()
+    dialog.Visible = false
+    for i = 1, #dialogButtons do
+        dialogButtons[i]:Destroy()
+    end
+    dialogButtons = {}
+end
+
+local function showDialog(text, buttons)
+    hideDialog()
+    dialogText.Text = text
+    local y = 136
+    for order, b in ipairs(buttons) do
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(1, -20, 0, 36)
+        btn.Position = UDim2.new(0, 10, 0, y)
+        btn.BackgroundColor3 = b.color or Color3.fromRGB(60, 65, 75)
+        btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        btn.Font = Enum.Font.GothamBold
+        btn.TextSize = 12
+        btn.Text = b.text
+        btn.TextWrapped = true
+        btn.ZIndex = 101
+        btn.Parent = dialog
+        local c = Instance.new("UICorner")
+        c.CornerRadius = UDim.new(0, 6)
+        c.Parent = btn
+        btn.MouseButton1Click:Connect(function()
+            if b.onClick then b.onClick() end
+        end)
+        dialogButtons[order] = btn
+        y = y + 40
+    end
+    dialog.Visible = true
+end
 
 guiConnections.playerRemoving = Players.PlayerRemoving:Connect(function(p)
     if p == selected then
@@ -350,7 +442,8 @@ _G.FlingGUI = guiApi
 local connections = {}
 
 local function stopAll()
-    state.active = false
+    -- Stops running loops, steps that have not started yet, and the wall
+    H.stop()
 end
 
 local function guiSetStatus(text)
@@ -365,20 +458,27 @@ local function guiRun(player, mode)
     end
     task.spawn(function()
         local name = player.Name
+        local ok, err
         if mode == "auto" then
-            local ok, err = API.Auto(player)
+            ok, err = API.Auto(player)
+            if H.isWorking() then return end -- a newer run owns the status now
             if ok then
                 print("[FlingAIM] AUTO finished for " .. name)
                 guiSetStatus("AUTO finished for " .. name .. ".")
+            elseif tostring(err) == "stopped" then
+                guiSetStatus("Stopped.")
             else
                 warn("[FlingAIM] AUTO failed: " .. tostring(err))
                 guiSetStatus("AUTO failed: " .. tostring(err))
             end
         else
-            local ok, err = API.BringAndSlam(player)
+            ok, err = API.BringAndSlam(player)
+            if H.isWorking() then return end
             if ok then
                 print("[FlingAIM] BRING finished for " .. name)
                 guiSetStatus("BRING finished for " .. name .. ".")
+            elseif tostring(err) == "stopped" then
+                guiSetStatus("Stopped.")
             else
                 warn("[FlingAIM] BRING failed: " .. tostring(err))
                 guiSetStatus("BRING failed: " .. tostring(err))
@@ -387,54 +487,99 @@ local function guiRun(player, mode)
     end)
 end
 
-guiApi.OnBring = function(player) guiRun(player, "bring") end
-guiApi.OnAuto = function(player) guiRun(player, "auto") end
-
-local function fire()
-    if H.isWorking() then return end
-    task.spawn(function()
-        local target = H.findTarget()
-        if not target then
-            warn("[FlingAIM] no target")
-            return
-        end
-        local ok, err = API.Auto(target)
-        if not ok and err then
-            warn("[FlingAIM] failed: " .. tostring(err))
-        end
-    end)
-end
-
-local function fireSlam()
-    if H.isWorking() then return end
-    task.spawn(function()
-        local target = H.findTarget()
-        if not target then
-            warn("[FlingAIM] no target")
-            return
-        end
-        local name = target.Name
-        print("[FlingAIM] Slamming " .. name .. " straight down...")
-        local ok, err = API.Slam(target)
-        if ok then
-            print("[FlingAIM] Slam done on " .. name .. ".")
-        elseif err then
-            warn("[FlingAIM] slam failed: " .. tostring(err))
-        end
-    end)
-end
-
-connections.input = UserInputService.InputBegan:Connect(function(input, gp)
-    if gp then return end
-    if input.KeyCode == Config.FireKey then
-        fire()
-    elseif input.KeyCode == Config.SlamKey then
-        fireSlam()
+local function performRun(player, mode)
+    if mode == "auto" then
+        setStatus("AUTO: working on " .. player.Name .. "...")
+    else
+        setStatus("BRING: working on " .. player.Name .. "...")
     end
-end)
+    guiRun(player, mode)
+end
+
+-- Open space check: warn, then ask before the run starts
+local function continueAfterSpaceCheck(player, mode)
+    if Config.SpaceCheck then
+        local okSpace, spaceReason = H.checkSpace(player)
+        if not okSpace then
+            if Config.MaxPowerBeta then
+                showDialog(
+                    "Warning: " .. tostring(spaceReason) .. ".\nMAX power (Beta) is already ON. Continue?",
+                    {
+                        { text = "Continue", color = Color3.fromRGB(60, 150, 100), onClick = function()
+                            hideDialog()
+                            performRun(player, mode)
+                        end },
+                        { text = "Cancel", color = Color3.fromRGB(70, 75, 85), onClick = function()
+                            hideDialog()
+                            setStatus("Cancelled.")
+                        end },
+                    })
+            else
+                showDialog(
+                    "Warning: " .. tostring(spaceReason) .. ".\nThe fling may not work well here.\nDo you want to change fling power to MAX (Beta)? MAX flings the target so fast that it can force them through solid objects.",
+                    {
+                        { text = "Use MAX power (Beta)", color = Color3.fromRGB(180, 110, 35), onClick = function()
+                            Config.MaxPowerBeta = true
+                            refreshMaxButton()
+                            hideDialog()
+                            setStatus("MAX power (Beta) is ON.")
+                            performRun(player, mode)
+                        end },
+                        { text = "Continue with normal power", color = Color3.fromRGB(60, 150, 100), onClick = function()
+                            hideDialog()
+                            performRun(player, mode)
+                        end },
+                        { text = "Cancel", color = Color3.fromRGB(70, 75, 85), onClick = function()
+                            hideDialog()
+                            setStatus("Cancelled.")
+                        end },
+                    })
+            end
+            return
+        end
+    end
+    performRun(player, mode)
+end
+
+-- Checks before a run: target valid, not too far away, then open space
+local function requestRun(player, mode)
+    if not player then return end
+    if H.isWorking() then
+        setStatus("Already working. Press STOP first.")
+        return
+    end
+
+    local myHRP, myHum, tHRP = H.checkPair(player)
+    if not myHRP then
+        setStatus("Cannot start: " .. tostring(myHum))
+        return
+    end
+
+    local distance = (H.flat(tHRP.Position) - H.flat(myHRP.Position)).Magnitude
+    if Config.MaxDistance and distance > Config.MaxDistance then
+        showDialog(
+            string.format("Warning: %s is far away (%.0f studs). The script teleports me to the target. Continue?", player.Name, distance),
+            {
+                { text = "Continue", color = Color3.fromRGB(60, 150, 100), onClick = function()
+                    hideDialog()
+                    continueAfterSpaceCheck(player, mode)
+                end },
+                { text = "Cancel", color = Color3.fromRGB(70, 75, 85), onClick = function()
+                    hideDialog()
+                    setStatus("Cancelled.")
+                end },
+            })
+        return
+    end
+
+    continueAfterSpaceCheck(player, mode)
+end
+
+guiApi.OnBring = function(player) requestRun(player, "bring") end
+guiApi.OnAuto = function(player) requestRun(player, "auto") end
 
 connections.charAdded = LocalPlayer.CharacterAdded:Connect(function()
-    if state.active then stopAll() end
+    if H.isWorking() then stopAll() end
 end)
 
 -- ═══════════════════════════════════════════════════════════════
@@ -465,17 +610,16 @@ _G.FlingGUI_Cleanup = function()
 end
 
 local function cleanup()
-    stopAll()
-    state.busy = false
+    H.stop() -- stops loops, puts wall body size and inputs back
     for _, c in pairs(connections) do
         pcall(function() c:Disconnect() end)
     end
     connections = {}
     if _G.FlingGUI_Cleanup then pcall(_G.FlingGUI_Cleanup) end
-    print("[FlingAIM] Stopped and cleaned up.")
+    print("[FlingAIM] Stopped and cleaned up. Body size and inputs restored.")
 end
 
 _G.FlingAIM_Cleanup = cleanup
 
 warn("[FlingAIM] Anti-cheat note: this script may be flagged, kicked, or banned in games with anti-cheat. Use it at your own risk.")
-print("[FlingAIM] Ready. BRING = steps 1-5, AUTO = steps 1-6 (with wall). Keys: F = AUTO, G = slam only.")
+print("[FlingAIM] Ready. BRING = steps 1-5, AUTO = steps 1-6 (with wall). No hotkeys: use the GUI buttons.")

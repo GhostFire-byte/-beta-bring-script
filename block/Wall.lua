@@ -1,6 +1,7 @@
 --[[
     block/Wall.lua — PART 4: wall
-    Returns { Wall = function(target) -> ok, err, reason }
+    Returns { Wall = function(target, gen) -> ok, err, reason }
+    gen = run ID from Core/Pipeline.lua (optional).
     While the wall is on:
       - My X/Z are locked at my saved point + WallOffset (behind it,
         away from the target), so the wall face sits on the saved point.
@@ -77,11 +78,13 @@ local function unlockMyInput(hum, old)
     end
 end
 
-local function Wall(target)
+local function Wall(target, gen)
     if state.active then return false, "already active" end
 
     local myHRP, myHum, tHRP, tHum = H.checkPair(target)
     if not myHRP then return false, myHum end
+
+    gen = gen or H.beginRun()
 
     local origin = state.origin
     if not origin then return false, "no saved point (run bring first)" end
@@ -97,6 +100,31 @@ local function Wall(target)
     -- Remember my normal values so I get my body back when the wall ends
     local originalSize = myHRP.Size
     local oldInput = lockMyInput(myHum)
+
+    -- Puts my body size and inputs back. Safe to call more than once.
+    -- H.stop() and cleanup call it at once, even mid-loop.
+    local restored = false
+    local function restore()
+        if restored then return end
+        restored = true
+        if state.wallRestoreFn == restore then
+            state.wallRestoreFn = nil
+        end
+        local rHRP = H.getHRP(H.LocalPlayer.Character)
+        local rHum = H.getHum(H.LocalPlayer.Character)
+        if rHRP then
+            pcall(function() rHRP.Size = originalSize end)
+            H.setVel(rHRP, Vector3.zero, Vector3.zero)
+        end
+        unlockMyInput(rHum, oldInput)
+        if rHum then
+            pcall(function()
+                rHum.PlatformStand = false
+                rHum.Sit = false
+            end)
+        end
+    end
+    state.wallRestoreFn = restore
 
     pcall(function()
         myHRP.Size = Vector3.new(Config.WallWidth, Config.WallHeight, Config.WallDepth)
@@ -116,8 +144,12 @@ local function Wall(target)
         local slowSince = nil
         local why = "stopped by user"
 
-        while state.active do
+        while state.active and H.isCurrent(gen) do
             RunService.Heartbeat:Wait()
+            -- STOP may have happened during the wait: do nothing more.
+            -- Without this, the wall would re-apply its size after STOP
+            -- restored the body.
+            if not (state.active and H.isCurrent(gen)) then break end
 
             local hrp = H.getHRP(H.LocalPlayer.Character)
             local hum = H.getHum(H.LocalPlayer.Character)
@@ -180,29 +212,22 @@ local function Wall(target)
         return why
     end)
 
-    state.active = false
+    if H.isCurrent(gen) then
+        state.active = false
+    end
     state.wallOn = false
 
-    -- Give my body and my inputs back
-    local hrp = H.getHRP(H.LocalPlayer.Character)
-    local hum = H.getHum(H.LocalPlayer.Character)
-    if hrp then
-        pcall(function() hrp.Size = originalSize end)
-        H.setVel(hrp, Vector3.zero, Vector3.zero)
-    end
-    unlockMyInput(hum, oldInput)
-    if hum then
-        pcall(function()
-            hum.PlatformStand = false
-            hum.Sit = false
-        end)
-    end
+    -- Give my body and my inputs back (no-op if STOP already did it)
+    restore()
 
     if not okCall then
         warn("[FlingAIM] wall error:", reason)
         return false, tostring(reason), "error"
     end
     print("[FlingAIM] Wall OFF: " .. tostring(reason) .. ". Size and inputs restored.")
+    if not H.isCurrent(gen) then
+        return false, "stopped", "stopped"
+    end
     return true, nil, reason
 end
 

@@ -1,6 +1,7 @@
 --[[
     Core/Shared.lua — shared helpers for all modules
-    Loaded first by main.lua. Returns a helper table (ctx.Shared).
+    Loaded by gui.lua before the other core modules.
+    Returns a helper table (ctx.Shared).
     No game actions happen here.
 ]]
 local ctx = ...
@@ -91,9 +92,32 @@ function H.isWorking()
     return ctx.State.active or ctx.State.busy
 end
 
--- Stop any running step
+-- Start a new run. Returns the run ID.
+-- A newer run or STOP makes older run IDs out of date.
+function H.beginRun()
+    local st = ctx.State
+    st.stopGen = (st.stopGen or 0) + 1
+    return st.stopGen
+end
+
+-- True when the run ID is still the newest one (not stopped or replaced)
+function H.isCurrent(gen)
+    if gen == nil then return true end
+    return ctx.State.stopGen == gen
+end
+
+-- Stop everything now: running loops, steps that have not started yet,
+-- and the wall (body size and inputs come back at once)
 function H.stop()
-    ctx.State.active = false
+    local st = ctx.State
+    st.active = false
+    st.busy = false
+    st.stopGen = (st.stopGen or 0) + 1
+    if st.wallRestoreFn then
+        local fn = st.wallRestoreFn
+        st.wallRestoreFn = nil
+        pcall(fn)
+    end
 end
 
 -- Clear my velocity and humanoid state after a move loop
@@ -107,6 +131,47 @@ function H.clearMyState()
             hum.Sit = false
         end)
     end
+end
+
+-- Heuristic space check: true when the target has enough open space
+-- around it. Casts rays right, left, forward, back and up from the
+-- target. If 3 or more hit something close, there is probably no room.
+function H.checkSpace(target)
+    local tr = getHRP(target.Character)
+    if not tr then return false, "target has no character" end
+
+    local dist = ctx.Config.SpaceCheckDistance or 24
+    local exclude = {}
+    if LocalPlayer.Character then table.insert(exclude, LocalPlayer.Character) end
+    if target.Character then table.insert(exclude, target.Character) end
+
+    local params = RaycastParams.new()
+    local okType = pcall(function()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+    end)
+    if not okType then
+        pcall(function()
+            params.FilterType = Enum.RaycastFilterType.Blacklist
+        end)
+    end
+    params.FilterDescendantsInstances = exclude
+    pcall(function() params.IgnoreWater = true end)
+
+    local dirs = {
+        Vector3.new(1, 0, 0), Vector3.new(-1, 0, 0),
+        Vector3.new(0, 0, 1), Vector3.new(0, 0, -1),
+        Vector3.new(0, 1, 0),
+    }
+    local blocked = 0
+    for _, d in ipairs(dirs) do
+        local ok, hit = pcall(function() return workspace:Raycast(tr.Position, d * dist, params) end)
+        if ok and hit then blocked = blocked + 1 end
+    end
+
+    if blocked >= 3 then
+        return false, "there is not enough open space around " .. target.Name .. " (walls or a roof are close)"
+    end
+    return true
 end
 
 -- Check that I and the target have live characters.

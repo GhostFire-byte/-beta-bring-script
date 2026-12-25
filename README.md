@@ -43,10 +43,35 @@ downloads the core modules from the same repo.
 3. Click a button:
    - **BRING** — steps 1 to 5 (bring + slam).
    - **AUTO: BRING + SLAM + WALL** — steps 1 to 6 (full process, with wall).
-   - **STOP** — stop the current step now.
+   - **STOP** — stop now. It stops the running step and the rest of the
+     AUTO sequence (for example, it stops the slam and the wall from
+     starting). You can start a new run right away; the old run stops.
+   - **MAX POWER (Beta)** — off by default. Click to turn it on or off.
+     It flings with a much higher speed so the target can pass through
+     solid objects. It is a Beta feature and may not work in every game.
 4. Hover over **BRING** to see the accuracy warning.
 
-Keys: `F` = AUTO (full process), `G` = slam only on the nearest target.
+There are no hotkeys. Use the GUI buttons only.
+
+### Warnings before a run starts
+
+BRING and AUTO first check the scene. A warning dialog asks you before the
+run starts:
+
+- **Target is far away** (more than `MaxDistance` studs): the dialog asks
+  if you want to continue. The script teleports me to the target.
+- **Not enough open space** around the target: the dialog warns that the
+  fling may not work well. It asks if you want to change the fling power
+  to MAX (Beta), continue with normal power, or cancel.
+
+### Ending the script
+
+- Press **STOP** to stop everything and get my body size and inputs back.
+- To end the script fully, run `_G.FlingAIM_Cleanup()` in the console first.
+  This closes the panel, stops all loops, and puts my body size and
+  inputs back.
+- If you run the loader again while an old copy is loaded, the old copy is
+  cleaned up first (re-execute guard).
 
 ## What the steps do
 
@@ -79,8 +104,12 @@ All settings are in `Core/Config.lua`.
 | `WallFollowY` | `true` | Follow the target's Y |
 | `WallSlowSpeed` / `WallSlowTime` | `25` / `0.4` | When the target counts as slowed down |
 | `WallMaxTime` | `6.0` | Wall safety time limit (seconds) |
+| `MaxPowerBeta` | `false` | MAX power (Beta): use `MaxPowerSpeed` for the fling |
+| `MaxPowerSpeed` | `1500000` | MAX power fling speed (can force the target through solid objects) |
 | `CompatWait` | `3` | Seconds to wait for another player to test collisions |
-| `FireKey` / `SlamKey` | `F` / `G` | Keys for AUTO and slam only |
+| `MaxDistance` | `300` | Warn and ask to continue when the target is farther than this (studs) |
+| `SpaceCheck` | `true` | Check for open space around the target before a run |
+| `SpaceCheckDistance` | `24` | Studs of open space wanted around the target |
 
 Tuning tips:
 - Target passes through the floor: lower `DownSpeed`.
@@ -92,7 +121,7 @@ Tuning tips:
 
 ```
 loader.lua                  downloads gui.lua from this repo
-gui.lua                     panel, compatibility check, module loading, keys
+gui.lua                     panel, compatibility check, module loading, warnings
 Core/Config.lua             all settings + shared state
 Core/Compat.lua             refuses to load if player collisions are OFF
 Core/Shared.lua             shared helpers
@@ -111,5 +140,19 @@ Core/Pipeline.lua           BringAndSlam + Auto
   client gives the target my velocity.
 - Anti-cheat systems can flag the script. The console also prints an
   anti-cheat warning when the script loads.
+- The open space check is a simple guess: it casts 5 rays (right, left,
+  forward, back, up) from the target. Near walls or a roof, it shows the
+  warning and asks you. It cannot know the whole map.
+- MAX power (Beta) only raises the fling speed. If the target still hits a
+  wall, the game's physics did not let it pass.
 - The wall needs the root part resize to reach other players' clients.
-- Everything was checked for Lua syntax only. Test the behaviour in game.
+- If your executor force-stops the script, Lua cannot run any cleanup code.
+  Press STOP or run `_G.FlingAIM_Cleanup()` before you end the script.
+- Logic tests with a fake Roblox API (no Roblox needed) checked: load,
+  compatibility gate, BRING and AUTO steps, STOP between steps, STOP in
+  the wall (body and inputs come back), quick restart after STOP, the
+  far-target and no-space dialogs, MAX power (Beta) speed, cleanup and
+  the re-execute guard. These tests do not prove the in-game result.
+- Not testable without Roblox: real momentum transfer, the wall resize
+  on other players' screens, real input lock, and MAX power passing
+  through solid objects. Test these in your own place.

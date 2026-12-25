@@ -1,6 +1,7 @@
 --[[
     Downwards fling/Slam.lua — PART 3: downwards slam
-    Returns { Slam = function(target) -> ok, err }
+    Returns { Slam = function(target, gen) -> ok, err }
+    gen = run ID from Core/Pipeline.lua (optional).
     I stand above the target and spike my velocity straight down.
     The target's client sees the hit and pushes the target down.
     The floor hit then cuts the target's momentum.
@@ -13,11 +14,13 @@ local Config = ctx.Config
 local state = ctx.State
 local RunService = H.RunService
 
-local function Slam(target)
+local function Slam(target, gen)
     if state.active then return false, "already flinging" end
 
     local myHRP, myHum, tHRP, tHum = H.checkPair(target)
     if not myHRP then return false, myHum end
+
+    gen = gen or H.beginRun()
 
     state.active = true
     state.target = target
@@ -26,8 +29,10 @@ local function Slam(target)
         local flip = 1
         local deadline = os.clock() + Config.DownDuration
 
-        while state.active and os.clock() < deadline do
+        while state.active and H.isCurrent(gen) and os.clock() < deadline do
             RunService.Heartbeat:Wait()
+            -- STOP may have happened during the wait: do nothing more
+            if not (state.active and H.isCurrent(gen)) then break end
 
             local hrp = H.getHRP(H.LocalPlayer.Character)
             local hum = H.getHum(H.LocalPlayer.Character)
@@ -57,7 +62,7 @@ local function Slam(target)
             RunService.RenderStepped:Wait()
 
             -- 4) Glue back above the target and clear my velocity
-            if state.active and os.clock() < deadline then
+            if state.active and H.isCurrent(gen) and os.clock() < deadline then
                 local tr2 = H.getHRP(target.Character)
                 if hrp.Parent and tr2 then
                     local above2 = tr2.Position + Vector3.new(0, Config.DownOffset, 0)
@@ -70,13 +75,16 @@ local function Slam(target)
         end
     end)
 
-    state.active = false
-    H.clearMyState()
+    if H.isCurrent(gen) then
+        state.active = false
+        H.clearMyState()
+    end
 
     if not ok then
         warn("[FlingAIM] slam error:", err)
         return false, tostring(err)
     end
+    if not H.isCurrent(gen) then return false, "stopped" end
     return true
 end
 
